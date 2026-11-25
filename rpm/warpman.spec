@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.5
+Version:        1.0.6
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,10 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.6-1
+- Add Sudo Gate with background keep-alive holding session credentials
+- Optimize desktop notifications with in-place updates and expire timeouts
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.5-1
 - Window close and Q keybind hide to tray when minimize-to-tray is enabled
 - Remove redundant startup privilege prompt and optimize polkit caching

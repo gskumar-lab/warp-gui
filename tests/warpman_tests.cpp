@@ -33,6 +33,7 @@ private slots:
         QVERIFY(backend.minimizeToTray() == true || backend.minimizeToTray() == false);
         backend.setMinimizeToTray(true);
         QCOMPARE(backend.minimizeToTray(), true);
+        QCOMPARE(backend.sudoAuthFailed(), false);
     }
 
     void testThemeFallback() {

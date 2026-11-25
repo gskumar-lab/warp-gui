@@ -12,6 +12,9 @@ Backend::Backend(QObject *parent)
       m_availableModes{"warp", "doh", "warp+doh", "dot", "warp+dot", "proxy", "tunnel_only"} {
 
     m_isElevated = checkElevation();
+    if (m_isElevated) {
+        startSudoHold();
+    }
 
     QSettings settings("omarchy", "warpman");
     m_minimizeToTray = settings.value("minimizeToTray", true).toBool();
@@ -20,15 +23,40 @@ Backend::Backend(QObject *parent)
     m_pollTimer.setInterval(3000);
     m_pollTimer.start();
 
+    connect(&m_sudoKeepAliveTimer, &QTimer::timeout, this, &Backend::refreshSudoKeepAlive);
+    m_sudoKeepAliveTimer.setInterval(45000); // Keep sudo alive every 45s
+
     refreshStatus();
 }
 
-void Backend::setMinimizeToTray(bool value) {
-    if (m_minimizeToTray != value) {
-        m_minimizeToTray = value;
-        QSettings settings("omarchy", "warpman");
-        settings.setValue("minimizeToTray", m_minimizeToTray);
-        emit minimizeToTrayChanged();
+Backend::~Backend() {
+    stopSudoHold();
+}
+
+void Backend::startSudoHold() {
+    if (!m_sudoKeepAliveTimer.isActive()) {
+        m_sudoKeepAliveTimer.start();
+    }
+}
+
+void Backend::stopSudoHold() {
+    m_sudoKeepAliveTimer.stop();
+    if (m_isElevated && geteuid() != 0) {
+        // Invalidate sudo credentials on application exit
+        QProcess::execute("sudo", {"-k"});
+    }
+}
+
+void Backend::refreshSudoKeepAlive() {
+    if (m_isElevated && geteuid() != 0) {
+        QProcess proc;
+        proc.start("sudo", {"-n", "-v"});
+        proc.waitForFinished(2000);
+        if (proc.exitCode() != 0) {
+            m_isElevated = false;
+            m_sudoKeepAliveTimer.stop();
+            emit elevationChanged();
+        }
     }
 }
 
@@ -42,31 +70,79 @@ bool Backend::checkElevation() {
     return (proc.exitCode() == 0);
 }
 
-void Backend::requestElevation() {
+bool Backend::authenticateSudo(const QString &password) {
     setBusy(true);
-    setMessage("Requesting elevated permissions...");
+    m_sudoAuthFailed = false;
+    emit sudoAuthFailedChanged();
 
     QProcess proc;
-    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-        proc.start("pkexec", {"true"});
-    } else {
-        proc.start("sudo", {"-v"});
-    }
+    proc.start("sudo", {"-S", "-v"});
+    proc.write((password + "\n").toUtf8());
+    proc.closeWriteChannel();
 
-    if (proc.waitForFinished(60000) && proc.exitCode() == 0) {
+    if (proc.waitForFinished(8000) && proc.exitCode() == 0) {
         m_isElevated = true;
-        setMessage("Elevated permissions granted.");
+        m_sudoAuthFailed = false;
+        m_sudoGateActive = false;
+        startSudoHold();
+
         emit elevationChanged();
-    } else {
-        m_isElevated = checkElevation();
-        if (m_isElevated) {
-            setMessage("Elevated permissions available.");
-            emit elevationChanged();
+        emit sudoAuthFailedChanged();
+        emit sudoGateActiveChanged();
+
+        setMessage("Privileges granted. Sudo gate unlocked and held active.");
+        sendNotification("Cloudflare WARP Manager", "Administrative privileges active for session.", "low", "security-high");
+        setBusy(false);
+
+        // Resume startup verification
+        const QString warpCli = QStandardPaths::findExecutable("warp-cli");
+        m_isInstalled = !warpCli.isEmpty();
+        if (!m_isInstalled) {
+            emit installPromptRequested();
+        } else if (!m_isServiceActive) {
+            emit servicePromptRequested();
         } else {
-            setMessage("Elevated permissions not granted.");
+            checkRegistration();
         }
+
+        return true;
+    } else {
+        m_isElevated = false;
+        m_sudoAuthFailed = true;
+        emit elevationChanged();
+        emit sudoAuthFailedChanged();
+        setMessage("Authentication failed. Incorrect password.");
+        setBusy(false);
+        return false;
     }
-    setBusy(false);
+}
+
+void Backend::dismissSudoGate() {
+    m_sudoGateActive = false;
+    m_sudoAuthFailed = false;
+    emit sudoGateActiveChanged();
+    emit sudoAuthFailedChanged();
+    setMessage("Running in unprivileged mode.");
+
+    // Resume remaining checks
+    const QString warpCli = QStandardPaths::findExecutable("warp-cli");
+    m_isInstalled = !warpCli.isEmpty();
+    if (!m_isInstalled) {
+        emit installPromptRequested();
+    } else if (!m_isServiceActive) {
+        emit servicePromptRequested();
+    } else {
+        checkRegistration();
+    }
+}
+
+void Backend::setMinimizeToTray(bool value) {
+    if (m_minimizeToTray != value) {
+        m_minimizeToTray = value;
+        QSettings settings("omarchy", "warpman");
+        settings.setValue("minimizeToTray", m_minimizeToTray);
+        emit minimizeToTrayChanged();
+    }
 }
 
 void Backend::setBusy(bool busy) {
@@ -88,9 +164,25 @@ QString Backend::executeCommand(const QString &program, const QStringList &args)
     return QString::fromUtf8(proc.readAllStandardOutput() + proc.readAllStandardError()).trimmed();
 }
 
-void Backend::sendNotification(const QString &title, const QString &message) {
+void Backend::sendNotification(const QString &title, const QString &message,
+                               const QString &urgency, const QString &icon) {
     emit notificationRequested(title, message);
-    QProcess::startDetached("notify-send", {"-i", "network-vpn", "-a", "Warpman", title, message});
+
+    QString iconName = icon.isEmpty() ? "network-vpn" : icon;
+    QString urgencyLevel = urgency.isEmpty() ? "normal" : urgency;
+
+    // Optimized notify-send with in-place updates, categories, and auto-expiration
+    QStringList args{
+        "-a", "Warpman",
+        "-i", iconName,
+        "-u", urgencyLevel,
+        "-t", "3500",
+        "-h", "string:x-canonical-private-synchronous:warpman",
+        "-h", "string:category:network.vpn",
+        title,
+        message
+    };
+    QProcess::startDetached("notify-send", args);
 }
 
 QString Backend::suggestedInstallCommand() const {
@@ -118,23 +210,24 @@ void Backend::installWarp() {
         } else if (!QStandardPaths::findExecutable("paru").isEmpty()) {
             QProcess::execute("paru", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
         } else {
-            QProcess::execute("pkexec", {"pacman", "-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
+            QProcess::execute("sudo", {"pacman", "-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
         }
     } else if (QFile::exists("/etc/fedora-release")) {
-        QProcess::execute("pkexec", {"dnf", "install", "-y", "cloudflare-warp"});
+        QProcess::execute("sudo", {"dnf", "install", "-y", "cloudflare-warp"});
     } else {
-        QProcess::execute("pkexec", {"apt-get", "install", "-y", "cloudflare-warp"});
+        QProcess::execute("sudo", {"apt-get", "install", "-y", "cloudflare-warp"});
     }
 
     refreshStatus();
     if (m_isInstalled) {
         m_installFailed = false;
         setMessage("Cloudflare WARP installed successfully.");
-        sendNotification("Cloudflare WARP", "Installation successful. Starting service...");
+        sendNotification("Cloudflare WARP", "Installation successful. Starting service...", "normal", "software-installed");
         startService();
     } else {
         m_installFailed = true;
         setMessage("Installation failed. Please run manual install command.");
+        sendNotification("Warpman", "Installation failed. Manual installation required.", "critical", "dialog-error");
     }
 
     setBusy(false);
@@ -163,25 +256,32 @@ void Backend::updateModeDescription() {
 }
 
 void Backend::checkStartupState() {
-    // Silently check if already elevated without prompting
+    // 1. Sudo gate on app opening: check if privileges are held
     m_isElevated = checkElevation();
     emit elevationChanged();
 
-    // Requirement 1: Check if Cloudflare WARP is installed BEFORE service checkup
+    if (!m_isElevated) {
+        m_sudoGateActive = true;
+        emit sudoGateActiveChanged();
+        emit sudoGateRequested();
+        return; // Gate opens upfront; user enters password once to unlock session hold
+    }
+
+    // 2. Pre-service installation check
     const QString warpCli = QStandardPaths::findExecutable("warp-cli");
     m_isInstalled = !warpCli.isEmpty();
     if (!m_isInstalled) {
         emit installPromptRequested();
-        return; // Halt startup checks until installed
+        return;
     }
 
-    // Requirement 2: Check service status
+    // 3. Service status check
     if (!m_isServiceActive) {
         emit servicePromptRequested();
         return;
     }
 
-    // 3. Check registration
+    // 4. Registration check
     checkRegistration();
 }
 
@@ -239,18 +339,30 @@ void Backend::refreshStatus() {
 
     // Get warp-cli status
     QString statusOutput = executeCommand("warp-cli", {"status"});
+    bool newlyConnected = false;
     if (statusOutput.contains("Connected", Qt::CaseInsensitive) && 
         !statusOutput.contains("Disconnected", Qt::CaseInsensitive) &&
         !statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
-        m_isConnected = true;
+        newlyConnected = true;
         m_statusText = "Connected to Cloudflare WARP";
     } else if (statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
-        m_isConnected = false;
+        newlyConnected = false;
         m_statusText = "Connecting...";
     } else {
-        m_isConnected = false;
+        newlyConnected = false;
         m_statusText = "Disconnected";
     }
+
+    // Detect actual state transition for clean notifications
+    if (m_initialStatusChecked && m_isConnected != newlyConnected) {
+        if (newlyConnected) {
+            sendNotification("Cloudflare WARP", "Connected: Traffic is encrypted and tunneled.", "normal", "network-vpn");
+        } else {
+            sendNotification("Cloudflare WARP", "Disconnected: Normal network routing restored.", "low", "network-offline");
+        }
+    }
+    m_isConnected = newlyConnected;
+    m_initialStatusChecked = true;
 
     // Determine current mode
     QString modeOutput = executeCommand("warp-cli", {"mode"});
@@ -274,25 +386,20 @@ void Backend::startService() {
     setBusy(true);
     setMessage("Starting warp-svc daemon...");
     
-    // Direct systemctl execution uses Polkit (org.freedesktop.systemd1.manage-units)
-    // with auth_admin_keep session authorization or the warpman polkit rule
-    int ret = QProcess::execute("systemctl", {"start", "warp-svc"});
+    // With sudo held active, sudo systemctl executes without prompting
+    int ret = QProcess::execute("sudo", {"systemctl", "start", "warp-svc"});
     if (ret != 0) {
-        if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-            QProcess::execute("pkexec", {"systemctl", "start", "warp-svc"});
-        } else {
-            QProcess::execute("sudo", {"systemctl", "start", "warp-svc"});
-        }
+        ret = QProcess::execute("systemctl", {"start", "warp-svc"});
     }
 
     refreshStatus();
     if (m_isServiceActive) {
-        m_isElevated = true;
-        emit elevationChanged();
         setMessage("WARP service started successfully.");
+        sendNotification("Cloudflare WARP", "Background service (warp-svc) is active.", "low", "dialog-information");
         checkRegistration();
     } else {
         setMessage("Could not start WARP service (elevated permission required).");
+        sendNotification("Cloudflare WARP", "Failed to start warp-svc.", "critical", "dialog-error");
     }
     setBusy(false);
 }
@@ -305,17 +412,14 @@ void Backend::stopService() {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    int ret = QProcess::execute("systemctl", {"stop", "warp-svc"});
+    int ret = QProcess::execute("sudo", {"systemctl", "stop", "warp-svc"});
     if (ret != 0) {
-        if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-            QProcess::execute("pkexec", {"systemctl", "stop", "warp-svc"});
-        } else {
-            QProcess::execute("sudo", {"systemctl", "stop", "warp-svc"});
-        }
+        QProcess::execute("systemctl", {"stop", "warp-svc"});
     }
 
     refreshStatus();
     setMessage("WARP service stopped.");
+    sendNotification("Cloudflare WARP", "Background service stopped.", "low", "dialog-information");
     setBusy(false);
 }
 
@@ -336,7 +440,7 @@ void Backend::connectWarp() {
     refreshStatus();
 
     if (m_isConnected) {
-        sendNotification("Cloudflare WARP", "Connected successfully");
+        sendNotification("Cloudflare WARP", "Connected: Traffic is encrypted and tunneled.", "normal", "network-vpn");
         setMessage("Connected to Cloudflare WARP.");
     } else {
         setMessage("Connection command sent.");
@@ -353,7 +457,7 @@ void Backend::disconnectWarp() {
     executeCommand("warp-cli", {"disconnect"});
     refreshStatus();
 
-    sendNotification("Cloudflare WARP", "Disconnected");
+    sendNotification("Cloudflare WARP", "Disconnected: Normal network routing restored.", "low", "network-offline");
     setMessage("WARP Disconnected.");
     setBusy(false);
 }
@@ -379,6 +483,7 @@ void Backend::setMode(const QString &mode) {
 
     refreshStatus();
     setMessage(QString("Mode updated to: %1").arg(m_currentMode));
+    sendNotification("Cloudflare WARP", QString("Mode switched to: %1").arg(m_currentMode.toUpper()), "low", "network-vpn");
     setBusy(false);
 }
 
@@ -403,9 +508,10 @@ void Backend::registerWarp() {
 
     if (m_isRegistered) {
         setMessage("Registration created successfully.");
-        sendNotification("Cloudflare WARP", "Client registration created successfully.");
+        sendNotification("Cloudflare WARP", "Client registration created successfully.", "normal", "security-high");
     } else {
         setMessage("Registration response: " + out);
+        sendNotification("Cloudflare WARP", "Registration failed: " + out, "critical", "dialog-error");
     }
     setBusy(false);
 }
@@ -419,20 +525,17 @@ void Backend::shutdownAndQuit() {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    // Stop and disable background service only if it was running
+    // Stop and disable background service using held sudo privileges
     if (m_isServiceActive) {
-        int ret = QProcess::execute("systemctl", {"disable", "--now", "warp-svc"});
+        int ret = QProcess::execute("sudo", {"systemctl", "disable", "--now", "warp-svc"});
         if (ret != 0) {
-            if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-                QProcess::execute("pkexec", {"systemctl", "disable", "--now", "warp-svc"});
-            } else {
-                QProcess::execute("sudo", {"systemctl", "disable", "--now", "warp-svc"});
-            }
+            QProcess::execute("systemctl", {"disable", "--now", "warp-svc"});
         }
     }
 
     // Stop user desktop service if any
     executeCommand("systemctl", {"--user", "stop", "warp-desktop-svc"});
 
+    stopSudoHold();
     QCoreApplication::quit();
 }

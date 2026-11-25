@@ -25,10 +25,12 @@ class Backend : public QObject {
     Q_PROPERTY(QString suggestedInstallCommand READ suggestedInstallCommand CONSTANT)
     Q_PROPERTY(bool minimizeToTray READ minimizeToTray WRITE setMinimizeToTray NOTIFY minimizeToTrayChanged)
     Q_PROPERTY(bool hasShownTrayTip READ hasShownTrayTip WRITE setHasShownTrayTip NOTIFY hasShownTrayTipChanged)
+    Q_PROPERTY(bool sudoAuthFailed READ sudoAuthFailed NOTIFY sudoAuthFailedChanged)
+    Q_PROPERTY(bool sudoGateActive READ sudoGateActive NOTIFY sudoGateActiveChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
-    ~Backend() override = default;
+    ~Backend() override;
 
     bool isInstalled() const { return m_isInstalled; }
     bool isElevated() const { return m_isElevated; }
@@ -43,6 +45,8 @@ public:
     QString lastMessage() const { return m_lastMessage; }
     bool installFailed() const { return m_installFailed; }
     QString suggestedInstallCommand() const;
+    bool sudoAuthFailed() const { return m_sudoAuthFailed; }
+    bool sudoGateActive() const { return m_sudoGateActive; }
 
     bool minimizeToTray() const { return m_minimizeToTray; }
     void setMinimizeToTray(bool value);
@@ -50,8 +54,9 @@ public:
     bool hasShownTrayTip() const { return m_hasShownTrayTip; }
     void setHasShownTrayTip(bool value) { m_hasShownTrayTip = value; }
 
-    Q_INVOKABLE void requestElevation();
     Q_INVOKABLE void checkStartupState();
+    Q_INVOKABLE bool authenticateSudo(const QString &password);
+    Q_INVOKABLE void dismissSudoGate();
     Q_INVOKABLE void checkRegistration();
     Q_INVOKABLE void refreshStatus();
     Q_INVOKABLE void installWarp();
@@ -63,6 +68,8 @@ public:
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void registerWarp();
     Q_INVOKABLE void shutdownAndQuit();
+    Q_INVOKABLE void sendNotification(const QString &title, const QString &message,
+                                      const QString &urgency = "normal", const QString &icon = "network-vpn");
 
 signals:
     void statusChanged();
@@ -73,18 +80,25 @@ signals:
     void installStatusChanged();
     void minimizeToTrayChanged();
     void hasShownTrayTipChanged();
+    void sudoAuthFailedChanged();
+    void sudoGateActiveChanged();
+    void sudoGateRequested();
     void installPromptRequested();
     void servicePromptRequested();
     void registrationPromptRequested();
     void notificationRequested(const QString &title, const QString &message);
 
+private slots:
+    void refreshSudoKeepAlive();
+
 private:
     void setBusy(bool busy);
     void setMessage(const QString &msg);
-    void sendNotification(const QString &title, const QString &message);
     QString executeCommand(const QString &program, const QStringList &args);
     bool checkElevation();
     void updateModeDescription();
+    void startSudoHold();
+    void stopSudoHold();
 
     bool m_isInstalled = false;
     bool m_isElevated = false;
@@ -95,6 +109,10 @@ private:
     bool m_installFailed = false;
     bool m_minimizeToTray = true;
     bool m_hasShownTrayTip = false;
+    bool m_sudoAuthFailed = false;
+    bool m_sudoGateActive = false;
+    bool m_lastConnectedState = false;
+    bool m_initialStatusChecked = false;
 
     QString m_statusText = "Checking...";
     QString m_currentMode = "warp";
@@ -103,4 +121,5 @@ private:
 
     QStringList m_availableModes;
     QTimer m_pollTimer;
+    QTimer m_sudoKeepAliveTimer;
 };

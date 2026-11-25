@@ -96,6 +96,10 @@ ApplicationWindow {
     // Connect Backend Signals to Interactive Modals
     Connections {
         target: backend
+        function onSudoGateRequested() {
+            sudoGateDialog.visible = true
+            sudoPasswordField.forceActiveFocus()
+        }
         function onInstallPromptRequested() {
             installDialog.visible = true
         }
@@ -116,6 +120,7 @@ ApplicationWindow {
     Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.disconnectWarp() }
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { 
         if (helpOverlay.visible) helpOverlay.visible = false;
+        if (sudoGateDialog.visible) backend.dismissSudoGate();
         if (serviceDialog.visible) serviceDialog.visible = false;
         if (registrationDialog.visible) registrationDialog.visible = false;
         if (installDialog.visible && backend && backend.isInstalled) installDialog.visible = false;
@@ -175,7 +180,10 @@ ApplicationWindow {
                         flat: true
                         font.pixelSize: 11
                         Layout.preferredHeight: 22
-                        onClicked: if (backend) backend.requestElevation()
+                        onClicked: {
+                            sudoGateDialog.visible = true
+                            sudoPasswordField.forceActiveFocus()
+                        }
                     }
                 }
             }
@@ -436,9 +444,115 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.5"
+                    text: "warpman v1.0.6"
                     font.pixelSize: 11
                     color: "#555D68"
+                }
+            }
+        }
+    }
+
+    // Modal Dialog 0: Sudo Gate Authorization on App Opening
+    Rectangle {
+        id: sudoGateDialog
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.85)
+        visible: backend ? backend.sudoGateActive : false
+
+        Rectangle {
+            width: 500
+            height: 310
+            anchors.centerIn: parent
+            radius: Math.max(8, (theme ? theme.radius : 0))
+            color: "#1E2028"
+            border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 14
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        text: "🔒 " + qsTr("Administrative Authorization")
+                        font.pixelSize: 18
+                        font.bold: true
+                        color: "#FFFFFF"
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        Layout.preferredHeight: 22
+                        Layout.preferredWidth: 74
+                        radius: 4
+                        color: "#303440"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Sudo Gate"
+                            font.pixelSize: 10
+                            color: "#A0A8B5"
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Enter your sudo password once to authorize Warpman. Privileges will be held active for the entire session to prevent repeated password prompts.")
+                    font.pixelSize: 13
+                    color: "#C5CCD6"
+                    wrapMode: Text.WordWrap
+                }
+
+                TextField {
+                    id: sudoPasswordField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Password for sudo authentication...")
+                    echoMode: TextInput.Password
+                    font.pixelSize: 14
+                    focus: true
+                    onAccepted: {
+                        if (text.length > 0) {
+                            backend.authenticateSudo(text)
+                            text = ""
+                        }
+                    }
+                }
+
+                Text {
+                    visible: backend ? backend.sudoAuthFailed : false
+                    text: "❌ " + qsTr("Authentication failed. Incorrect password, please try again.")
+                    font.pixelSize: 12
+                    color: "#FF453A"
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    spacing: 12
+
+                    Button {
+                        text: qsTr("Run Unprivileged")
+                        flat: true
+                        onClicked: {
+                            sudoPasswordField.text = ""
+                            backend.dismissSudoGate()
+                        }
+                    }
+
+                    Button {
+                        text: qsTr("Authorize & Hold")
+                        highlighted: true
+                        enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
+                        onClicked: {
+                            backend.authenticateSudo(sudoPasswordField.text)
+                            sudoPasswordField.text = ""
+                        }
+                    }
                 }
             }
         }

@@ -12,7 +12,7 @@
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName("warpman");
-    app.setApplicationVersion("1.0.5");
+    app.setApplicationVersion("1.0.6");
     app.setDesktopFileName("warpman");
     app.setWindowIcon(QIcon::fromTheme("warpman", QIcon(":/warpman.svg")));
 
