@@ -5,10 +5,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: window
-    width: 740
-    height: 600
-    minimumWidth: 620
-    minimumHeight: 500
+    width: 780
+    height: 660
+    minimumWidth: 680
+    minimumHeight: 560
     visible: true
     title: qsTr("Cloudflare WARP Manager")
     color: "#111215"
@@ -17,6 +17,22 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
+    // Startup Checks
+    Component.onCompleted: {
+        backend.checkStartupState()
+    }
+
+    // Connect Backend Signals to Interactive Modals
+    Connections {
+        target: backend
+        function onServicePromptRequested() {
+            serviceDialog.visible = true
+        }
+        function onRegistrationPromptRequested() {
+            registrationDialog.visible = true
+        }
+    }
+
     // Keyboard Shortcuts
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.toggleWarp() }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
@@ -24,14 +40,18 @@ ApplicationWindow {
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.refreshStatus() }
     Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: backend.connectWarp() }
     Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: backend.disconnectWarp() }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { if (helpOverlay.visible) helpOverlay.visible = false } }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { 
+        if (helpOverlay.visible) helpOverlay.visible = false;
+        if (serviceDialog.visible) serviceDialog.visible = false;
+        if (registrationDialog.visible) registrationDialog.visible = false;
+    } }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 24
-        spacing: 18
+        spacing: 16
 
-        // Top Navigation & Title Bar
+        // Top Navigation & Elevation Indicator
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
@@ -42,6 +62,38 @@ ApplicationWindow {
                 font.bold: true
                 color: "#FFFFFF"
                 Layout.fillWidth: true
+            }
+
+            // Elevated Permissions Badge / Action
+            Rectangle {
+                Layout.preferredHeight: 34
+                Layout.preferredWidth: elevationRow.implicitWidth + 16
+                radius: Math.max(4, theme.radius)
+                color: backend.isElevated ? "#143020" : "#382210"
+                border.color: backend.isElevated ? "#34C759" : "#FF9F0A"
+                border.width: 1
+
+                RowLayout {
+                    id: elevationRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        text: backend.isElevated ? "🛡️ Elevated" : "⚠️ Unprivileged"
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: backend.isElevated ? "#34C759" : "#FF9F0A"
+                    }
+
+                    Button {
+                        visible: !backend.isElevated
+                        text: "Authorize"
+                        flat: true
+                        font.pixelSize: 11
+                        Layout.preferredHeight: 24
+                        onClicked: backend.requestElevation()
+                    }
+                }
             }
 
             Button {
@@ -59,12 +111,12 @@ ApplicationWindow {
             }
         }
 
-        // Status Card
+        // Connection Status Banner
         Rectangle {
             Layout.fillWidth: true
             height: 72
             radius: Math.max(6, theme.radius)
-            color: "#1A1C23"
+            color: "#181A22"
             border.color: backend.isConnected ? "#34C759" : (backend.isServiceActive ? "#FF9F0A" : "#FF453A")
             border.width: 1
 
@@ -99,28 +151,101 @@ ApplicationWindow {
                     }
                 }
 
-                Label {
-                    text: qsTr("Current Mode") + ": " + backend.currentMode
-                    font.pixelSize: 12
-                    color: "#D0D5DD"
+                // Registration Status Chip
+                Rectangle {
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: regStatusText.implicitWidth + 18
+                    radius: 14
+                    color: backend.isRegistered ? "#16281E" : "#321616"
+                    border.color: backend.isRegistered ? "#34C759" : "#FF453A"
+                    border.width: 1
+
+                    Text {
+                        id: regStatusText
+                        anchors.centerIn: parent
+                        text: backend.isRegistered ? "✓ Registered" : "! Missing Registration"
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: backend.isRegistered ? "#34C759" : "#FF453A"
+                    }
                 }
             }
         }
 
-        // Primary Action Button (Space to toggle)
+        // Dedicated Current Mode Status Card
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 88
+            radius: Math.max(6, theme.radius)
+            color: "#161820"
+            border.color: "#282C37"
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        text: "🌐 " + qsTr("Current Mode") + ":"
+                        font.pixelSize: 13
+                        font.bold: true
+                        color: "#A0A8B5"
+                    }
+
+                    Rectangle {
+                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: currentModeBadgeText.implicitWidth + 18
+                        radius: 4
+                        color: theme.accent
+                        
+                        Text {
+                            id: currentModeBadgeText
+                            anchors.centerIn: parent
+                            text: backend.currentMode.toUpperCase()
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: theme.accentForeground
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: backend.isConnected ? "🟢 Active Tunnel" : "⚪ Standby"
+                        font.pixelSize: 12
+                        color: backend.isConnected ? "#34C759" : "#808892"
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: backend.modeDescription
+                    font.pixelSize: 12
+                    color: "#B4BCC8"
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        // Primary Connection Action Area
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: Math.max(8, theme.radius)
-            color: "#181A20"
+            color: "#181A22"
 
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 14
+                spacing: 12
 
                 Button {
                     id: primaryToggleBtn
-                    Layout.preferredWidth: 260
+                    Layout.preferredWidth: 280
                     Layout.preferredHeight: 64
                     highlighted: true
                     Material.accent: backend.isConnected ? "#FF453A" : theme.accent
@@ -146,14 +271,14 @@ ApplicationWindow {
             }
         }
 
-        // Mode Selection Panel
+        // Mode Switching Selector
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 6
 
             Text {
                 text: qsTr("Change Mode")
-                font.pixelSize: 14
+                font.pixelSize: 13
                 font.bold: true
                 color: "#FFFFFF"
             }
@@ -175,7 +300,7 @@ ApplicationWindow {
             }
         }
 
-        // Service & Registration Actions
+        // Management Controls
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
@@ -201,17 +326,17 @@ ApplicationWindow {
 
             BusyIndicator {
                 running: backend.isBusy
-                implicitWidth: 32
-                implicitHeight: 32
+                implicitWidth: 30
+                implicitHeight: 30
             }
         }
 
         // Bottom Info Bar
         Rectangle {
             Layout.fillWidth: true
-            height: 32
+            height: 30
             radius: 4
-            color: "#0E1013"
+            color: "#0D0E12"
 
             RowLayout {
                 anchors.fill: parent
@@ -227,9 +352,131 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.1"
+                    text: "warpman v1.0.2"
                     font.pixelSize: 11
                     color: "#555D68"
+                }
+            }
+        }
+    }
+
+    // Modal Dialog: Service Not Running Prompt
+    Rectangle {
+        id: serviceDialog
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.75)
+        visible: false
+
+        Rectangle {
+            width: 480
+            height: 240
+            anchors.centerIn: parent
+            radius: Math.max(8, theme.radius)
+            color: "#1F212A"
+            border.color: "#FF9F0A"
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 16
+
+                Text {
+                    text: "⚙️ " + qsTr("WARP Service Not Running")
+                    font.pixelSize: 18
+                    font.bold: true
+                    color: "#FFFFFF"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("The Cloudflare WARP background service (warp-svc) is currently stopped. Would you like to start it now to enable VPN and status monitoring?")
+                    font.pixelSize: 13
+                    color: "#C5CCD6"
+                    wrapMode: Text.WordWrap
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    spacing: 12
+
+                    Button {
+                        text: qsTr("Later")
+                        flat: true
+                        onClicked: serviceDialog.visible = false
+                    }
+
+                    Button {
+                        text: qsTr("Start Service")
+                        highlighted: true
+                        onClicked: {
+                            serviceDialog.visible = false
+                            backend.startService()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal Dialog: Missing Registration Prompt
+    Rectangle {
+        id: registrationDialog
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.75)
+        visible: false
+
+        Rectangle {
+            width: 480
+            height: 250
+            anchors.centerIn: parent
+            radius: Math.max(8, theme.radius)
+            color: "#1F212A"
+            border.color: theme.accent
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 16
+
+                Text {
+                    text: "📝 " + qsTr("WARP Registration Required")
+                    font.pixelSize: 18
+                    font.bold: true
+                    color: "#FFFFFF"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Missing client registration detected (warp-cli registration show). Would you like to create a new registration now? (Terms of Service will be accepted automatically).")
+                    font.pixelSize: 13
+                    color: "#C5CCD6"
+                    wrapMode: Text.WordWrap
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    spacing: 12
+
+                    Button {
+                        text: qsTr("Later")
+                        flat: true
+                        onClicked: registrationDialog.visible = false
+                    }
+
+                    Button {
+                        text: qsTr("Create Registration (Y)")
+                        highlighted: true
+                        onClicked: {
+                            registrationDialog.visible = false
+                            backend.registerWarp()
+                        }
+                    }
                 }
             }
         }
@@ -248,8 +495,8 @@ ApplicationWindow {
         }
 
         Rectangle {
-            width: 440
-            height: 360
+            width: 460
+            height: 380
             anchors.centerIn: parent
             radius: Math.max(8, theme.radius)
             color: "#1E2028"

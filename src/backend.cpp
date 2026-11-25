@@ -3,16 +3,56 @@
 #include <QStandardPaths>
 #include <QRegularExpression>
 #include <QDebug>
+#include <unistd.h>
 
 Backend::Backend(QObject *parent)
     : QObject(parent),
       m_availableModes{"warp", "doh", "warp+doh", "dot", "warp+dot", "proxy", "tunnel_only"} {
-    
+
+    m_isElevated = checkElevation();
+
     connect(&m_pollTimer, &QTimer::timeout, this, &Backend::refreshStatus);
     m_pollTimer.setInterval(3000);
     m_pollTimer.start();
 
     refreshStatus();
+}
+
+bool Backend::checkElevation() {
+    if (geteuid() == 0) {
+        return true;
+    }
+    QProcess proc;
+    proc.start("sudo", {"-n", "true"});
+    proc.waitForFinished(800);
+    return (proc.exitCode() == 0);
+}
+
+void Backend::requestElevation() {
+    setBusy(true);
+    setMessage("Requesting elevated permissions...");
+
+    QProcess proc;
+    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+        proc.start("pkexec", {"true"});
+    } else {
+        proc.start("sudo", {"-v"});
+    }
+
+    if (proc.waitForFinished(60000) && proc.exitCode() == 0) {
+        m_isElevated = true;
+        setMessage("Elevated permissions granted.");
+        emit elevationChanged();
+    } else {
+        m_isElevated = checkElevation();
+        if (m_isElevated) {
+            setMessage("Elevated permissions available.");
+            emit elevationChanged();
+        } else {
+            setMessage("Elevated permissions not granted.");
+        }
+    }
+    setBusy(false);
 }
 
 void Backend::setBusy(bool busy) {
@@ -39,15 +79,72 @@ void Backend::sendNotification(const QString &title, const QString &message) {
     QProcess::startDetached("notify-send", {"-i", "network-vpn", "-a", "Warpman", title, message});
 }
 
+void Backend::updateModeDescription() {
+    QString m = m_currentMode.toLower();
+    if (m == "warp") {
+        m_modeDescription = "WARP: Encrypts DNS and routes all network traffic through Cloudflare.";
+    } else if (m == "doh") {
+        m_modeDescription = "DoH: Encrypts DNS queries over HTTPS (1.1.1.1) without tunneling traffic.";
+    } else if (m == "warp+doh") {
+        m_modeDescription = "WARP + DoH: Full VPN tunnel with DNS-over-HTTPS resolution.";
+    } else if (m == "dot") {
+        m_modeDescription = "DoT: Encrypts DNS queries over TLS without tunneling traffic.";
+    } else if (m == "warp+dot") {
+        m_modeDescription = "WARP + DoT: Full VPN tunnel with DNS-over-TLS resolution.";
+    } else if (m == "proxy") {
+        m_modeDescription = "Proxy: Runs a local SOCKS5 proxy port without modifying system routing.";
+    } else if (m == "tunnel_only") {
+        m_modeDescription = "Tunnel Only: Tunnels traffic while keeping existing DNS servers.";
+    } else {
+        m_modeDescription = "Current operation mode: " + m_currentMode;
+    }
+}
+
+void Backend::checkStartupState() {
+    // 1. Check elevated permissions on opening
+    if (!m_isElevated) {
+        requestElevation();
+    }
+
+    // 2. Check if service is started or not at app opening
+    if (!m_isServiceActive) {
+        emit servicePromptRequested();
+        return;
+    }
+
+    // 3. If service is active, check registration
+    checkRegistration();
+}
+
+void Backend::checkRegistration() {
+    if (!m_isInstalled || !m_isServiceActive) {
+        return;
+    }
+
+    QString regOutput = executeCommand("warp-cli", {"registration", "show"});
+    if (regOutput.contains("Missing registration", Qt::CaseInsensitive) ||
+        regOutput.contains("Error: Missing", Qt::CaseInsensitive) ||
+        regOutput.contains("No registration", Qt::CaseInsensitive)) {
+        m_isRegistered = false;
+        emit registrationChanged();
+        emit registrationPromptRequested();
+    } else {
+        m_isRegistered = true;
+        emit registrationChanged();
+    }
+}
+
 void Backend::refreshStatus() {
     const QString warpCli = QStandardPaths::findExecutable("warp-cli");
     m_isInstalled = !warpCli.isEmpty();
 
     if (!m_isInstalled) {
         m_isServiceActive = false;
+        m_isRegistered = false;
         m_isConnected = false;
-        m_statusText = "WARP CLI is not installed";
-        m_currentMode = "None";
+        m_statusText = "Cloudflare WARP (warp-cli) is not installed";
+        m_currentMode = "none";
+        updateModeDescription();
         emit statusChanged();
         return;
     }
@@ -55,20 +152,27 @@ void Backend::refreshStatus() {
     // Check systemd service status
     QProcess svcProc;
     svcProc.start("systemctl", {"is-active", "--quiet", "warp-svc"});
-    svcProc.waitForFinished(2000);
+    svcProc.waitForFinished(1500);
+    bool previousActive = m_isServiceActive;
     m_isServiceActive = (svcProc.exitCode() == 0);
 
     if (!m_isServiceActive) {
         m_isConnected = false;
-        m_statusText = "Service (warp-svc) is stopped";
+        m_statusText = "Background service (warp-svc) is stopped";
         emit statusChanged();
         return;
+    }
+
+    // Check registration if service just became active
+    if (!previousActive && m_isServiceActive) {
+        checkRegistration();
     }
 
     // Get warp-cli status
     QString statusOutput = executeCommand("warp-cli", {"status"});
     if (statusOutput.contains("Connected", Qt::CaseInsensitive) && 
-        !statusOutput.contains("Disconnected", Qt::CaseInsensitive)) {
+        !statusOutput.contains("Disconnected", Qt::CaseInsensitive) &&
+        !statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
         m_isConnected = true;
         m_statusText = "Connected to Cloudflare WARP";
     } else if (statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
@@ -79,20 +183,21 @@ void Backend::refreshStatus() {
         m_statusText = "Disconnected";
     }
 
-    // Determine current mode from warp-cli settings
-    QString settingsOutput = executeCommand("warp-cli", {"settings"});
-    QRegularExpression modeRe(R"re(Mode:\s*([^\n\r]+))re", QRegularExpression::CaseInsensitiveOption);
-    auto match = modeRe.match(settingsOutput);
+    // Determine current mode
+    QString modeOutput = executeCommand("warp-cli", {"mode"});
+    QRegularExpression modeRe(R"re((?:Current mode|Mode):\s*([a-zA-Z0-9_+]+))re", QRegularExpression::CaseInsensitiveOption);
+    auto match = modeRe.match(modeOutput);
     if (match.hasMatch()) {
-        m_currentMode = match.captured(1).trimmed();
+        m_currentMode = match.captured(1).trimmed().toLower();
     } else {
-        // Fallback to checking mode command
-        QString modeOutput = executeCommand("warp-cli", {"mode"});
-        if (!modeOutput.isEmpty()) {
-            m_currentMode = modeOutput.section(':', -1).trimmed();
+        QString settingsOutput = executeCommand("warp-cli", {"settings"});
+        auto setMatch = modeRe.match(settingsOutput);
+        if (setMatch.hasMatch()) {
+            m_currentMode = setMatch.captured(1).trimmed().toLower();
         }
     }
 
+    updateModeDescription();
     emit statusChanged();
 }
 
@@ -100,8 +205,19 @@ void Backend::startService() {
     setBusy(true);
     setMessage("Starting warp-svc daemon...");
     
-    QProcess::execute("pkexec", {"systemctl", "start", "warp-svc"});
+    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+        QProcess::execute("pkexec", {"systemctl", "start", "warp-svc"});
+    } else {
+        QProcess::execute("sudo", {"systemctl", "start", "warp-svc"});
+    }
+
     refreshStatus();
+    if (m_isServiceActive) {
+        setMessage("WARP service started successfully.");
+        checkRegistration();
+    } else {
+        setMessage("Could not start WARP service (elevated permission required).");
+    }
     setBusy(false);
 }
 
@@ -112,8 +228,15 @@ void Backend::stopService() {
     if (m_isConnected) {
         executeCommand("warp-cli", {"disconnect"});
     }
-    QProcess::execute("pkexec", {"systemctl", "stop", "warp-svc"});
+
+    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+        QProcess::execute("pkexec", {"systemctl", "stop", "warp-svc"});
+    } else {
+        QProcess::execute("sudo", {"systemctl", "stop", "warp-svc"});
+    }
+
     refreshStatus();
+    setMessage("WARP service stopped.");
     setBusy(false);
 }
 
@@ -137,7 +260,7 @@ void Backend::connectWarp() {
         sendNotification("Cloudflare WARP", "Connected successfully");
         setMessage("Connected to Cloudflare WARP.");
     } else {
-        setMessage("Connection in progress or verification pending.");
+        setMessage("Connection command sent.");
     }
     setBusy(false);
 }
@@ -170,14 +293,13 @@ void Backend::setMode(const QString &mode) {
     setBusy(true);
     setMessage(QString("Setting mode to %1...").arg(mode));
 
-    // Try modern 'warp-cli mode <mode>' first, fallback to 'warp-cli set-mode'
     QString out = executeCommand("warp-cli", {"mode", mode});
     if (out.contains("error", Qt::CaseInsensitive)) {
         executeCommand("warp-cli", {"set-mode", mode});
     }
 
     refreshStatus();
-    setMessage(QString("Mode set to: %1").arg(mode));
+    setMessage(QString("Mode updated to: %1").arg(m_currentMode));
     setBusy(false);
 }
 
@@ -185,17 +307,26 @@ void Backend::registerWarp() {
     if (!m_isInstalled) return;
 
     setBusy(true);
-    setMessage("Registering WARP client...");
+    setMessage("Registering WARP client (accepting Terms)...");
 
     if (!m_isServiceActive) {
         startService();
     }
 
-    // Try registration new or register
-    executeCommand("warp-cli", {"registration", "delete"});
-    executeCommand("warp-cli", {"registration", "new"});
+    // Auto-confirm terms of service prompt with "y\n" or "yes"
+    QProcess proc;
+    proc.start("bash", {"-c", "printf 'y\\nyes\\n' | warp-cli registration new 2>&1 || yes | warp-cli registration new 2>&1"});
+    proc.waitForFinished(15000);
+    QString out = QString::fromUtf8(proc.readAllStandardOutput() + proc.readAllStandardError()).trimmed();
 
+    checkRegistration();
     refreshStatus();
-    setMessage("Registration completed.");
+
+    if (m_isRegistered) {
+        setMessage("Registration created successfully.");
+        sendNotification("Cloudflare WARP", "Client registration created successfully.");
+    } else {
+        setMessage("Registration response: " + out);
+    }
     setBusy(false);
 }

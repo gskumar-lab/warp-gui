@@ -17,6 +17,12 @@ private slots:
         QVERIFY(backend.availableModes().contains("doh"));
         QVERIFY(backend.availableModes().contains("proxy"));
         QVERIFY(!backend.isBusy());
+        QVERIFY(!backend.modeDescription().isEmpty());
+    }
+
+    void testBackendModeDescription() {
+        Backend backend;
+        QVERIFY(backend.modeDescription().contains("WARP", Qt::CaseInsensitive));
     }
 
     void testThemeFallback() {

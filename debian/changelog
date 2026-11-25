@@ -1,3 +1,10 @@
+warpman (1.0.2-1) unstable; urgency=medium
+
+  * Add startup elevation, service, and registration prompts.
+  * Add prominent current mode status card.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 20:17:00 +0530
+
 warpman (1.0.1-1) unstable; urgency=medium
 
   * Bump version to 1.0.1.
