@@ -1,5 +1,5 @@
 pkgname=warpman
-pkgver=1.0.9
+pkgver=1.1.0
 pkgrel=1
 pkgdesc='Desktop manager for Cloudflare WARP'
 arch=('x86_64' 'aarch64')

@@ -397,6 +397,22 @@ QString Backend::suggestedInstallCommand() const {
     return "yay -S cloudflare-warp-bin";
 }
 
+QString Backend::buttonText() const {
+    if (m_connectionState == "connecting") {
+        return "Connecting...";
+    }
+    if (m_connectionState == "disconnecting") {
+        return "Disconnecting...";
+    }
+    if (m_isBusy && m_connectionState != "connected") {
+        return "Working...";
+    }
+    if (m_isConnected) {
+        return "Disconnect";
+    }
+    return "Connect";
+}
+
 void Backend::installWarp() {
     setBusy(true);
     setMessage("Installing Cloudflare WARP client...");
@@ -511,6 +527,7 @@ void Backend::refreshStatus() {
         m_isServiceActive = false;
         m_isRegistered = false;
         m_isConnected = false;
+        m_connectionState = "uninstalled";
         m_statusText = "Cloudflare WARP (warp-cli) is not installed";
         m_currentMode = "none";
         updateModeDescription();
@@ -527,6 +544,7 @@ void Backend::refreshStatus() {
 
     if (!m_isServiceActive) {
         m_isConnected = false;
+        m_connectionState = "service_stopped";
         m_statusText = "Background service (warp-svc) is stopped";
         emit statusChanged();
         return;
@@ -542,15 +560,33 @@ void Backend::refreshStatus() {
     bool newlyConnected = false;
     if (statusOutput.contains("Connected", Qt::CaseInsensitive) && 
         !statusOutput.contains("Disconnected", Qt::CaseInsensitive) &&
-        !statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
+        !statusOutput.contains("Connecting", Qt::CaseInsensitive) &&
+        !statusOutput.contains("Disconnecting", Qt::CaseInsensitive)) {
         newlyConnected = true;
+        m_connectionState = "connected";
         m_statusText = "Connected to Cloudflare WARP";
+        m_pollTimer.setInterval(3000);
     } else if (statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
         newlyConnected = false;
-        m_statusText = "Connecting...";
+        m_connectionState = "connecting";
+        m_statusText = "Connecting to Cloudflare WARP...";
+        m_pollTimer.setInterval(800);
+    } else if (statusOutput.contains("Disconnecting", Qt::CaseInsensitive)) {
+        newlyConnected = false;
+        m_connectionState = "disconnecting";
+        m_statusText = "Disconnecting...";
+        m_pollTimer.setInterval(800);
     } else {
         newlyConnected = false;
-        m_statusText = "Disconnected";
+        if (m_connectionState != "connecting" && m_connectionState != "disconnecting") {
+            m_connectionState = "disconnected";
+            m_statusText = "Disconnected";
+            m_pollTimer.setInterval(3000);
+        } else if (!m_isBusy) {
+            m_connectionState = "disconnected";
+            m_statusText = "Disconnected";
+            m_pollTimer.setInterval(3000);
+        }
     }
 
     // Detect actual state transition for clean notifications
@@ -622,37 +658,51 @@ void Backend::connectWarp() {
         return;
     }
 
+    if (m_isConnected || m_connectionState == "connecting") {
+        return;
+    }
+
     setBusy(true);
+    m_connectionState = "connecting";
+    m_statusText = "Connecting to Cloudflare WARP...";
     setMessage("Connecting to Cloudflare WARP...");
+    emit statusChanged();
 
     if (!m_isServiceActive) {
         startService();
     }
 
-    executeCommand("warp-cli", {"connect"});
-    refreshStatus();
-
-    if (m_isConnected) {
-        sendNotification("Cloudflare WARP", "Connected: Traffic is encrypted and tunneled.", "normal", "network-vpn");
-        setMessage("Connected to Cloudflare WARP.");
-    } else {
-        setMessage("Connection command sent.");
-    }
-    setBusy(false);
+    QProcess *proc = new QProcess(this);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int, QProcess::ExitStatus) {
+        proc->deleteLater();
+        setBusy(false);
+        m_pollTimer.setInterval(600);
+        refreshStatus();
+    });
+    proc->start("warp-cli", {"connect"});
 }
 
 void Backend::disconnectWarp() {
     if (!m_isInstalled) return;
 
+    if (!m_isConnected && m_connectionState != "connecting") {
+        return;
+    }
+
     setBusy(true);
+    m_connectionState = "disconnecting";
+    m_statusText = "Disconnecting...";
     setMessage("Disconnecting...");
+    emit statusChanged();
 
-    executeCommand("warp-cli", {"disconnect"});
-    refreshStatus();
-
-    sendNotification("Cloudflare WARP", "Disconnected: Normal network routing restored.", "low", "network-offline");
-    setMessage("WARP Disconnected.");
-    setBusy(false);
+    QProcess *proc = new QProcess(this);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int, QProcess::ExitStatus) {
+        proc->deleteLater();
+        setBusy(false);
+        m_pollTimer.setInterval(600);
+        refreshStatus();
+    });
+    proc->start("warp-cli", {"disconnect"});
 }
 
 void Backend::toggleWarp() {

@@ -15,6 +15,11 @@ class Backend : public QObject {
     Q_PROPERTY(bool isServiceActive READ isServiceActive NOTIFY statusChanged)
     Q_PROPERTY(bool isRegistered READ isRegistered NOTIFY registrationChanged)
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY statusChanged)
+    Q_PROPERTY(QString connectionState READ connectionState NOTIFY statusChanged)
+    Q_PROPERTY(bool isConnecting READ isConnecting NOTIFY statusChanged)
+    Q_PROPERTY(bool isDisconnecting READ isDisconnecting NOTIFY statusChanged)
+    Q_PROPERTY(bool isTransitioning READ isTransitioning NOTIFY statusChanged)
+    Q_PROPERTY(QString buttonText READ buttonText NOTIFY statusChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
     Q_PROPERTY(QString currentMode READ currentMode NOTIFY statusChanged)
     Q_PROPERTY(QString modeDescription READ modeDescription NOTIFY statusChanged)
@@ -38,6 +43,11 @@ public:
     bool isServiceActive() const { return m_isServiceActive; }
     bool isRegistered() const { return m_isRegistered; }
     bool isConnected() const { return m_isConnected; }
+    QString connectionState() const { return m_connectionState; }
+    bool isConnecting() const { return m_connectionState == "connecting"; }
+    bool isDisconnecting() const { return m_connectionState == "disconnecting"; }
+    bool isTransitioning() const { return m_connectionState == "connecting" || m_connectionState == "disconnecting" || m_isBusy; }
+    QString buttonText() const;
     QString statusText() const { return m_statusText; }
     QString currentMode() const { return m_currentMode; }
     QString modeDescription() const { return m_modeDescription; }
@@ -120,6 +130,7 @@ private:
     bool m_initialStatusChecked = false;
 
     QString m_statusText = "Checking...";
+    QString m_connectionState = "disconnected";
     QString m_currentMode = "warp";
     QString m_modeDescription = "WARP full tunnel mode";
     QString m_lastMessage = "";

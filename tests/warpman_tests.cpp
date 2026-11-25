@@ -20,6 +20,10 @@ private slots:
         QVERIFY(backend.availableModes().contains("proxy"));
         QVERIFY(!backend.isBusy());
         QVERIFY(!backend.modeDescription().isEmpty());
+        QVERIFY(!backend.connectionState().isEmpty());
+        QVERIFY(!backend.buttonText().isEmpty());
+        QCOMPARE(backend.isConnecting(), false);
+        QCOMPARE(backend.isDisconnecting(), false);
     }
 
     void testBackendModeDescription() {

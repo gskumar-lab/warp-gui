@@ -66,7 +66,8 @@ ApplicationWindow {
                 }
             }
             Platform.MenuItem {
-                text: (backend && backend.isConnected) ? qsTr("Disconnect") : qsTr("Connect")
+                text: backend ? backend.buttonText : qsTr("Connect")
+                enabled: !(backend && backend.isTransitioning)
                 onTriggered: if (backend) backend.toggleWarp()
             }
             Platform.MenuItem {
@@ -212,10 +213,12 @@ ApplicationWindow {
         // Connection Status Banner
         Rectangle {
             Layout.fillWidth: true
-            height: 72
+            height: 74
             radius: Math.max(6, (theme ? theme.radius : 0))
             color: "#181A22"
-            border.color: (backend && backend.isConnected) ? "#34C759" : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A")
+            border.color: (backend && backend.isConnected) ? "#34C759"
+                        : ((backend && backend.isTransitioning) ? "#FFD60A"
+                        : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A"))
             border.width: 1
 
             RowLayout {
@@ -228,7 +231,17 @@ ApplicationWindow {
                     width: 14
                     height: 14
                     radius: 7
-                    color: (backend && backend.isConnected) ? "#34C759" : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A")
+                    color: (backend && backend.isConnected) ? "#34C759"
+                         : ((backend && backend.isTransitioning) ? "#FFD60A"
+                         : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A"))
+
+                    // Subtle breathing pulse animation during connection transitions
+                    SequentialAnimation on opacity {
+                        running: backend ? backend.isTransitioning : false
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 1.0; to: 0.3; duration: 600; easing.type: Easing.InOutQuad }
+                        NumberAnimation { from: 0.3; to: 1.0; duration: 600; easing.type: Easing.InOutQuad }
+                    }
                 }
 
                 ColumnLayout {
@@ -236,16 +249,23 @@ ApplicationWindow {
                     spacing: 2
 
                     Text {
-                        text: (backend && backend.isConnected) ? qsTr("Connected") : ((backend && backend.isServiceActive) ? qsTr("Disconnected") : qsTr("Service Stopped"))
+                        text: (backend && backend.isConnecting) ? qsTr("Connecting...")
+                            : ((backend && backend.isDisconnecting) ? qsTr("Disconnecting...")
+                            : ((backend && backend.isConnected) ? qsTr("Connected")
+                            : ((backend && backend.isServiceActive) ? qsTr("Disconnected")
+                            : qsTr("Service Stopped"))))
                         font.pixelSize: 16
                         font.bold: true
                         color: "#FFFFFF"
                     }
 
                     Text {
-                        text: backend ? backend.statusText : ""
+                        text: (backend && backend.isConnecting) ? qsTr("Negotiating secure cryptographic tunnel...")
+                            : ((backend && backend.isDisconnecting) ? qsTr("Restoring standard network routing...")
+                            : ((backend && backend.isConnected) ? qsTr("Traffic is encrypted and routed via Cloudflare edge")
+                            : (backend ? backend.statusText : "")))
                         font.pixelSize: 12
-                        color: "#9AA0A6"
+                        color: (backend && backend.isTransitioning) ? "#FFD60A" : "#9AA0A6"
                     }
                 }
 
@@ -265,6 +285,16 @@ ApplicationWindow {
                         font.pixelSize: 11
                         font.bold: true
                         color: (backend && backend.isRegistered) ? "#34C759" : "#FF453A"
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: !(backend && backend.isRegistered) ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: {
+                            if (backend && !backend.isRegistered) {
+                                registrationDialog.visible = true
+                            }
+                        }
                     }
                 }
             }
@@ -314,9 +344,14 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
 
                     Text {
-                        text: (backend && backend.isConnected) ? "🟢 Active Tunnel" : "⚪ Standby"
+                        text: (backend && backend.isConnected) ? "🟢 Active Tunnel"
+                            : ((backend && backend.isConnecting) ? "🟡 Connecting Tunnel..."
+                            : ((backend && backend.isDisconnecting) ? "⚪ Disconnecting..."
+                            : ((backend && backend.isServiceActive) ? "⚪ Standby" : "🔴 Service Offline")))
                         font.pixelSize: 12
-                        color: (backend && backend.isConnected) ? "#34C759" : "#808892"
+                        font.bold: true
+                        color: (backend && backend.isConnected) ? "#34C759"
+                             : ((backend && backend.isTransitioning) ? "#FFD60A" : "#808892")
                     }
                 }
 
@@ -346,15 +381,31 @@ ApplicationWindow {
                     Layout.preferredWidth: 280
                     Layout.preferredHeight: 64
                     highlighted: true
-                    Material.accent: (backend && backend.isConnected) ? "#FF453A" : ((theme && theme.accent) ? theme.accent : "#FFD60A")
+                    Material.accent: (backend && backend.isConnected) ? "#FF453A"
+                                   : ((backend && backend.isTransitioning) ? "#FF9F0A"
+                                   : ((theme && theme.accent) ? theme.accent : "#FFD60A"))
 
-                    contentItem: Text {
-                        text: (backend && backend.isConnected) ? qsTr("Disconnect") : qsTr("Connect")
-                        font.pixelSize: 18
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        color: (backend && backend.isConnected) ? "white" : ((theme && theme.accentForeground) ? theme.accentForeground : "black")
+                    contentItem: RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 10
+
+                        BusyIndicator {
+                            running: backend ? backend.isTransitioning : false
+                            visible: running
+                            Layout.preferredWidth: 22
+                            Layout.preferredHeight: 22
+                        }
+
+                        Text {
+                            text: backend ? backend.buttonText : qsTr("Connect")
+                            font.pixelSize: 18
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: (backend && backend.isConnected) ? "white"
+                                 : ((backend && backend.isTransitioning) ? "black"
+                                 : ((theme && theme.accentForeground) ? theme.accentForeground : "black"))
+                        }
                     }
 
                     onClicked: if (backend) backend.toggleWarp()
@@ -450,7 +501,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.9"
+                    text: "warpman v1.1.0"
                     font.pixelSize: 11
                     color: "#555D68"
                 }

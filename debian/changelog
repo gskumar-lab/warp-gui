@@ -1,3 +1,12 @@
+warpman (1.1.0-1) unstable; urgency=medium
+
+  * Add intermediate state indicator and text to primary button ('Connecting...', 'Disconnecting...').
+  * Add breathing pulse animation and descriptive subtitles to Connection Status Banner.
+  * Add asynchronous transition state handling in Backend with accelerated polling.
+  * Update Mode Card and Tray menu to reflect live intermediate connection states.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 23:52:00 +0530
+
 warpman (1.0.9-1) unstable; urgency=medium
 
   * Fix sudoGateDialog dismissal: restore reactive visibility synchronization.

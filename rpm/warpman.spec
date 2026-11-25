@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.9
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,12 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.0-1
+- Add intermediate state indicator and text to primary button ('Connecting...', 'Disconnecting...')
+- Add breathing pulse animation and descriptive subtitles to Connection Status Banner
+- Add asynchronous transition state handling in Backend with accelerated polling
+- Update Mode Card and Tray menu to reflect live intermediate connection states
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.9-1
 - Fix sudoGateDialog dismissal: restore reactive visibility synchronization
 - Add click-away backdrop dismissal and explicit close button to Sudo Gate modal
