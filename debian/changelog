@@ -1,3 +1,11 @@
+warpman (1.0.9-1) unstable; urgency=medium
+
+  * Fix sudoGateDialog dismissal: restore reactive visibility synchronization.
+  * Add click-away backdrop dismissal and explicit close button to Sudo Gate modal.
+  * Handle return status of authenticateSudo and requestPolkitAuthorization to close modal.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 23:38:00 +0530
+
 warpman (1.0.8-1) unstable; urgency=medium
 
   * Add native Polkit system dialog authorization option.

@@ -100,6 +100,12 @@ ApplicationWindow {
             sudoGateDialog.visible = true
             sudoPasswordField.forceActiveFocus()
         }
+        function onSudoGateActiveChanged() {
+            sudoGateDialog.visible = backend.sudoGateActive
+            if (backend.sudoGateActive) {
+                sudoPasswordField.forceActiveFocus()
+            }
+        }
         function onInstallPromptRequested() {
             installDialog.visible = true
         }
@@ -444,7 +450,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.8"
+                    text: "warpman v1.0.9"
                     font.pixelSize: 11
                     color: "#555D68"
                 }
@@ -459,6 +465,15 @@ ApplicationWindow {
         color: Qt.rgba(0, 0, 0, 0.85)
         visible: backend ? backend.sudoGateActive : false
 
+        // Click outside the modal card to dismiss and continue unprivileged
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                sudoGateDialog.visible = false
+                if (backend) backend.dismissSudoGate()
+            }
+        }
+
         Rectangle {
             width: 520
             height: 350
@@ -467,6 +482,11 @@ ApplicationWindow {
             color: "#1E2028"
             border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
             border.width: 1
+
+            // Prevent clicks inside modal from triggering background dismissal
+            MouseArea {
+                anchors.fill: parent
+            }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -497,6 +517,18 @@ ApplicationWindow {
                             color: "#A0A8B5"
                         }
                     }
+
+                    Button {
+                        text: "✕"
+                        flat: true
+                        font.pixelSize: 14
+                        Layout.preferredHeight: 24
+                        Layout.preferredWidth: 24
+                        onClicked: {
+                            sudoGateDialog.visible = false
+                            if (backend) backend.dismissSudoGate()
+                        }
+                    }
                 }
 
                 Text {
@@ -520,7 +552,9 @@ ApplicationWindow {
                         focus: true
                         onAccepted: {
                             if (text.length > 0) {
-                                backend.authenticateSudo(text)
+                                if (backend.authenticateSudo(text)) {
+                                    sudoGateDialog.visible = false
+                                }
                             }
                         }
                     }
@@ -529,7 +563,9 @@ ApplicationWindow {
                         text: qsTr("Authorize")
                         enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
                         onClicked: {
-                            backend.authenticateSudo(sudoPasswordField.text)
+                            if (backend.authenticateSudo(sudoPasswordField.text)) {
+                                sudoGateDialog.visible = false
+                            }
                         }
                     }
                 }
@@ -554,7 +590,8 @@ ApplicationWindow {
                         flat: true
                         onClicked: {
                             sudoPasswordField.text = ""
-                            backend.dismissSudoGate()
+                            sudoGateDialog.visible = false
+                            if (backend) backend.dismissSudoGate()
                         }
                     }
 
@@ -566,7 +603,9 @@ ApplicationWindow {
                         Material.accent: (theme && theme.accent) ? theme.accent : "#FFD60A"
                         onClicked: {
                             sudoPasswordField.text = ""
-                            backend.requestPolkitAuthorization()
+                            if (backend.requestPolkitAuthorization()) {
+                                sudoGateDialog.visible = false
+                            }
                         }
                     }
                 }

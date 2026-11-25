@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.8
+Version:        1.0.9
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,11 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.9-1
+- Fix sudoGateDialog dismissal: restore reactive visibility synchronization
+- Add click-away backdrop dismissal and explicit close button to Sudo Gate modal
+- Handle return status of authenticateSudo and requestPolkitAuthorization to close modal
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.8-1
 - Add native Polkit system dialog authorization option
 - Fix QProcess buffer flushing and pipe closure timing in sudo authentication
