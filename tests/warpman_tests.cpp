@@ -35,6 +35,7 @@ private slots:
         QCOMPARE(backend.minimizeToTray(), true);
         QCOMPARE(backend.sudoAuthFailed(), false);
         QCOMPARE(backend.sudoGateActive(), false);
+        QCOMPARE(backend.lastAuthError(), QString(""));
     }
 
     void testThemeFallback() {

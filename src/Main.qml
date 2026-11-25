@@ -444,7 +444,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.7"
+                    text: "warpman v1.0.8"
                     font.pixelSize: 11
                     color: "#555D68"
                 }
@@ -460,8 +460,8 @@ ApplicationWindow {
         visible: backend ? backend.sudoGateActive : false
 
         Rectangle {
-            width: 500
-            height: 310
+            width: 520
+            height: 350
             anchors.centerIn: parent
             radius: Math.max(8, (theme ? theme.radius : 0))
             color: "#1E2028"
@@ -471,7 +471,7 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 24
-                spacing: 14
+                spacing: 12
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -492,7 +492,7 @@ ApplicationWindow {
                         color: "#303440"
                         Text {
                             anchors.centerIn: parent
-                            text: "Sudo Gate"
+                            text: "Elevation"
                             font.pixelSize: 10
                             color: "#A0A8B5"
                         }
@@ -501,39 +501,53 @@ ApplicationWindow {
 
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("Enter your sudo password once to authorize Warpman. Privileges will be held active for the entire session to prevent repeated password prompts.")
+                    text: qsTr("Warpman requires authorization to manage the warp-svc daemon. Use the System Dialog (Polkit) for one-click setup, or enter your sudo password below:")
                     font.pixelSize: 13
                     color: "#C5CCD6"
                     wrapMode: Text.WordWrap
                 }
 
-                TextField {
-                    id: sudoPasswordField
+                RowLayout {
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Password for sudo authentication...")
-                    echoMode: TextInput.Password
-                    font.pixelSize: 14
-                    focus: true
-                    onAccepted: {
-                        if (text.length > 0) {
-                            backend.authenticateSudo(text)
-                            text = ""
+                    spacing: 10
+
+                    TextField {
+                        id: sudoPasswordField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Enter sudo password...")
+                        echoMode: TextInput.Password
+                        font.pixelSize: 13
+                        focus: true
+                        onAccepted: {
+                            if (text.length > 0) {
+                                backend.authenticateSudo(text)
+                            }
+                        }
+                    }
+
+                    Button {
+                        text: qsTr("Authorize")
+                        enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
+                        onClicked: {
+                            backend.authenticateSudo(sudoPasswordField.text)
                         }
                     }
                 }
 
                 Text {
                     visible: backend ? backend.sudoAuthFailed : false
-                    text: "❌ " + qsTr("Authentication failed. Incorrect password, please try again.")
+                    Layout.fillWidth: true
+                    text: "❌ " + ((backend && backend.lastAuthError.length > 0) ? backend.lastAuthError : qsTr("Authentication failed. Please check password or use System Prompt."))
                     font.pixelSize: 12
                     color: "#FF453A"
+                    wrapMode: Text.WordWrap
                 }
 
                 Item { Layout.fillHeight: true }
 
                 RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    spacing: 12
+                    Layout.fillWidth: true
+                    spacing: 10
 
                     Button {
                         text: qsTr("Run Unprivileged")
@@ -544,13 +558,15 @@ ApplicationWindow {
                         }
                     }
 
+                    Item { Layout.fillWidth: true }
+
                     Button {
-                        text: qsTr("Authorize & Hold")
+                        text: "🛡️ " + qsTr("System Dialog (Polkit)")
                         highlighted: true
-                        enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
+                        Material.accent: (theme && theme.accent) ? theme.accent : "#FFD60A"
                         onClicked: {
-                            backend.authenticateSudo(sudoPasswordField.text)
                             sudoPasswordField.text = ""
+                            backend.requestPolkitAuthorization()
                         }
                     }
                 }

@@ -27,6 +27,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool hasShownTrayTip READ hasShownTrayTip WRITE setHasShownTrayTip NOTIFY hasShownTrayTipChanged)
     Q_PROPERTY(bool sudoAuthFailed READ sudoAuthFailed NOTIFY sudoAuthFailedChanged)
     Q_PROPERTY(bool sudoGateActive READ sudoGateActive NOTIFY sudoGateActiveChanged)
+    Q_PROPERTY(QString lastAuthError READ lastAuthError NOTIFY sudoAuthFailedChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -47,6 +48,7 @@ public:
     QString suggestedInstallCommand() const;
     bool sudoAuthFailed() const { return m_sudoAuthFailed; }
     bool sudoGateActive() const { return m_sudoGateActive; }
+    QString lastAuthError() const { return m_lastAuthError; }
 
     bool minimizeToTray() const { return m_minimizeToTray; }
     void setMinimizeToTray(bool value);
@@ -56,6 +58,7 @@ public:
 
     Q_INVOKABLE void checkStartupState();
     Q_INVOKABLE bool authenticateSudo(const QString &password);
+    Q_INVOKABLE bool requestPolkitAuthorization();
     Q_INVOKABLE void dismissSudoGate();
     Q_INVOKABLE void checkRegistration();
     Q_INVOKABLE void refreshStatus();
@@ -121,6 +124,7 @@ private:
     QString m_modeDescription = "WARP full tunnel mode";
     QString m_lastMessage = "";
     QString m_sessionPassword = "";
+    QString m_lastAuthError = "";
 
     QStringList m_availableModes;
     QTimer m_pollTimer;

@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.7
+Version:        1.0.8
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,12 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.8-1
+- Add native Polkit system dialog authorization option
+- Fix QProcess buffer flushing and pipe closure timing in sudo authentication
+- Provide detailed authentication error feedback in the elevation dialog
+- Refine startup sequence so active service does not block on Sudo Gate
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.7-1
 - Fix repeated privilege prompts by holding in-memory session credentials and using sudo -S runner
 - Auto-install updated Polkit rule covering unit management and unit-file enablement for warp-svc

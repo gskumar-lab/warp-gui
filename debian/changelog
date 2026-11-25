@@ -1,3 +1,12 @@
+warpman (1.0.8-1) unstable; urgency=medium
+
+  * Add native Polkit system dialog authorization option.
+  * Fix QProcess buffer flushing and pipe closure timing in sudo authentication.
+  * Provide detailed authentication error feedback in the elevation dialog.
+  * Refine startup sequence so active service does not block on Sudo Gate.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 23:35:00 +0530
+
 warpman (1.0.7-1) unstable; urgency=medium
 
   * Eliminate repeated permission prompts: store in-memory session privilege hold and use sudo -S runner.

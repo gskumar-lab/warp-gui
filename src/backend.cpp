@@ -96,7 +96,7 @@ bool Backend::runPrivileged(const QString &command, const QStringList &args) {
         return proc.waitForFinished(15000) && (proc.exitCode() == 0);
     }
 
-    // Try passwordless sudo first
+    // 1. Try passwordless sudo first
     {
         QProcess proc;
         QStringList fullArgs = QStringList{"-n", command} + args;
@@ -106,23 +106,35 @@ bool Backend::runPrivileged(const QString &command, const QStringList &args) {
         }
     }
 
-    // Try sudo with held session password
+    // 2. Try sudo with held session password
     if (!m_sessionPassword.isEmpty()) {
         QProcess proc;
         QStringList fullArgs = QStringList{"-S", "-p", "", command} + args;
         proc.start("sudo", fullArgs);
-        proc.write((m_sessionPassword + "\n").toUtf8());
-        proc.closeWriteChannel();
-        if (proc.waitForFinished(15000) && proc.exitCode() == 0) {
-            return true;
+        if (proc.waitForStarted(2000)) {
+            proc.write((m_sessionPassword + "\n").toUtf8());
+            proc.waitForBytesWritten(2000);
+            proc.closeWriteChannel();
+            if (proc.waitForFinished(15000) && proc.exitCode() == 0) {
+                return true;
+            }
         }
     }
 
-    // Fallback to direct execution (e.g. systemctl when polkit rule is active)
+    // 3. Direct execution (succeeds if polkit rule is active)
     {
         QProcess proc;
         proc.start(command, args);
         if (proc.waitForFinished(10000) && proc.exitCode() == 0) {
+            return true;
+        }
+    }
+
+    // 4. Fallback to pkexec
+    {
+        QProcess proc;
+        proc.start("pkexec", QStringList{command} + args);
+        if (proc.waitForFinished(15000) && proc.exitCode() == 0) {
             return true;
         }
     }
@@ -157,21 +169,109 @@ void Backend::ensurePolkitRule() {
     runPrivileged("bash", {"-c", script});
 }
 
+bool Backend::requestPolkitAuthorization() {
+    setBusy(true);
+    setMessage("Requesting system authorization via Polkit...");
+    m_sudoAuthFailed = false;
+    m_lastAuthError = "";
+    emit sudoAuthFailedChanged();
+
+    const QString ruleContent =
+        "// Allow members of wheel, sudo or admin to manage warp-svc.service without password prompts\n"
+        "polkit.addRule(function(action, subject) {\n"
+        "    if ((action.id == \"org.freedesktop.systemd1.manage-units\" ||\n"
+        "         action.id == \"org.freedesktop.systemd1.manage-unit-files\") &&\n"
+        "        (action.lookup(\"unit\") == \"warp-svc.service\" ||\n"
+        "         action.lookup(\"unit\") == \"warp-svc\" ||\n"
+        "         (action.lookup(\"files\") && action.lookup(\"files\").indexOf(\"warp-svc\") >= 0)) &&\n"
+        "        (subject.isInGroup(\"wheel\") || subject.isInGroup(\"sudo\") || subject.isInGroup(\"admin\"))) {\n"
+        "        return polkit.Result.YES;\n"
+        "    }\n"
+        "});\n";
+
+    QString script = QString("mkdir -p /etc/polkit-1/rules.d && "
+                             "cat << 'EOF' > /etc/polkit-1/rules.d/10-warpman.rules\n%1EOF\n"
+                             "chmod 644 /etc/polkit-1/rules.d/10-warpman.rules")
+                         .arg(ruleContent);
+
+    QProcess proc;
+    proc.start("pkexec", {"bash", "-c", script});
+    bool finished = proc.waitForFinished(60000);
+
+    if (finished && proc.exitCode() == 0) {
+        m_isElevated = true;
+        m_sudoAuthFailed = false;
+        m_sudoGateActive = false;
+        m_lastAuthError = "";
+
+        emit elevationChanged();
+        emit sudoAuthFailedChanged();
+        emit sudoGateActiveChanged();
+
+        setMessage("Polkit rule installed. Service management authorized permanently.");
+        sendNotification("Cloudflare WARP Manager", "Privileges authorized permanently via Polkit.", "normal", "security-high");
+        setBusy(false);
+
+        // Resume startup verification
+        const QString warpCli = QStandardPaths::findExecutable("warp-cli");
+        m_isInstalled = !warpCli.isEmpty();
+        if (!m_isInstalled) {
+            emit installPromptRequested();
+        } else if (!m_isServiceActive) {
+            emit servicePromptRequested();
+        } else {
+            checkRegistration();
+        }
+
+        return true;
+    } else {
+        QString err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+        m_lastAuthError = err.isEmpty() ? "Polkit authorization cancelled or failed." : err;
+        m_sudoAuthFailed = true;
+        emit sudoAuthFailedChanged();
+        setMessage("Polkit authorization failed: " + m_lastAuthError);
+        setBusy(false);
+        return false;
+    }
+}
+
 bool Backend::authenticateSudo(const QString &password) {
+    if (password.isEmpty()) {
+        m_lastAuthError = "Password cannot be empty.";
+        m_sudoAuthFailed = true;
+        emit sudoAuthFailedChanged();
+        return false;
+    }
+
     setBusy(true);
     m_sudoAuthFailed = false;
+    m_lastAuthError = "";
     emit sudoAuthFailedChanged();
 
     QProcess proc;
     proc.start("sudo", {"-S", "-p", "", "-v"});
+    if (!proc.waitForStarted(2000)) {
+        m_lastAuthError = "Failed to launch sudo: " + proc.errorString();
+        m_sudoAuthFailed = true;
+        emit sudoAuthFailedChanged();
+        setBusy(false);
+        return false;
+    }
+
     proc.write((password + "\n").toUtf8());
+    proc.waitForBytesWritten(2000);
     proc.closeWriteChannel();
 
-    if (proc.waitForFinished(8000) && proc.exitCode() == 0) {
+    bool finished = proc.waitForFinished(10000);
+    int exitCode = proc.exitCode();
+    QString errOutput = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+
+    if (finished && exitCode == 0) {
         m_sessionPassword = password;
         m_isElevated = true;
         m_sudoAuthFailed = false;
         m_sudoGateActive = false;
+        m_lastAuthError = "";
 
         // Auto-install Polkit rule to eliminate any further prompts from systemd/polkit
         ensurePolkitRule();
@@ -201,9 +301,15 @@ bool Backend::authenticateSudo(const QString &password) {
     } else {
         m_isElevated = false;
         m_sudoAuthFailed = true;
+        if (!errOutput.isEmpty()) {
+            m_lastAuthError = errOutput;
+        } else {
+            m_lastAuthError = "Incorrect password or sudo rejected input. Try System Prompt (Polkit).";
+        }
+
         emit elevationChanged();
         emit sudoAuthFailedChanged();
-        setMessage("Authentication failed. Incorrect password.");
+        setMessage("Authentication failed: " + m_lastAuthError);
         setBusy(false);
         return false;
     }
@@ -348,18 +454,7 @@ void Backend::updateModeDescription() {
 }
 
 void Backend::checkStartupState() {
-    // 1. Sudo gate on app opening: check if privileges are held
-    m_isElevated = checkElevation();
-    emit elevationChanged();
-
-    if (!m_isElevated) {
-        m_sudoGateActive = true;
-        emit sudoGateActiveChanged();
-        emit sudoGateRequested();
-        return; // Gate opens upfront; user enters password once to unlock session hold
-    }
-
-    // 2. Pre-service installation check
+    // 1. Pre-service installation check
     const QString warpCli = QStandardPaths::findExecutable("warp-cli");
     m_isInstalled = !warpCli.isEmpty();
     if (!m_isInstalled) {
@@ -367,14 +462,27 @@ void Backend::checkStartupState() {
         return;
     }
 
-    // 3. Service status check
-    if (!m_isServiceActive) {
-        emit servicePromptRequested();
+    // 2. Query initial status
+    refreshStatus();
+
+    // 3. Elevation check
+    m_isElevated = checkElevation();
+    emit elevationChanged();
+
+    // 4. If service is active, check registration immediately
+    if (m_isServiceActive) {
+        checkRegistration();
         return;
     }
 
-    // 4. Registration check
-    checkRegistration();
+    // 5. If service is stopped: prompt for elevation or service start
+    if (!m_isElevated) {
+        m_sudoGateActive = true;
+        emit sudoGateActiveChanged();
+        emit sudoGateRequested();
+    } else {
+        emit servicePromptRequested();
+    }
 }
 
 void Backend::checkRegistration() {
