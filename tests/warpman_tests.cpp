@@ -34,6 +34,7 @@ private slots:
         backend.setMinimizeToTray(true);
         QCOMPARE(backend.minimizeToTray(), true);
         QCOMPARE(backend.sudoAuthFailed(), false);
+        QCOMPARE(backend.sudoGateActive(), false);
     }
 
     void testThemeFallback() {

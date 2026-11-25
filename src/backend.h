@@ -96,6 +96,8 @@ private:
     void setMessage(const QString &msg);
     QString executeCommand(const QString &program, const QStringList &args);
     bool checkElevation();
+    bool runPrivileged(const QString &command, const QStringList &args);
+    void ensurePolkitRule();
     void updateModeDescription();
     void startSudoHold();
     void stopSudoHold();
@@ -118,6 +120,7 @@ private:
     QString m_currentMode = "warp";
     QString m_modeDescription = "WARP full tunnel mode";
     QString m_lastMessage = "";
+    QString m_sessionPassword = "";
 
     QStringList m_availableModes;
     QTimer m_pollTimer;

@@ -41,6 +41,8 @@ void Backend::startSudoHold() {
 
 void Backend::stopSudoHold() {
     m_sudoKeepAliveTimer.stop();
+    m_sessionPassword.fill('\0');
+    m_sessionPassword.clear();
     if (m_isElevated && geteuid() != 0) {
         // Invalidate sudo credentials on application exit
         QProcess::execute("sudo", {"-k"});
@@ -49,10 +51,20 @@ void Backend::stopSudoHold() {
 
 void Backend::refreshSudoKeepAlive() {
     if (m_isElevated && geteuid() != 0) {
+        if (!m_sessionPassword.isEmpty()) {
+            QProcess proc;
+            proc.start("sudo", {"-S", "-p", "", "-v"});
+            proc.write((m_sessionPassword + "\n").toUtf8());
+            proc.closeWriteChannel();
+            if (proc.waitForFinished(3000) && proc.exitCode() == 0) {
+                return;
+            }
+        }
+
         QProcess proc;
         proc.start("sudo", {"-n", "-v"});
         proc.waitForFinished(2000);
-        if (proc.exitCode() != 0) {
+        if (proc.exitCode() != 0 && m_sessionPassword.isEmpty()) {
             m_isElevated = false;
             m_sudoKeepAliveTimer.stop();
             emit elevationChanged();
@@ -64,10 +76,85 @@ bool Backend::checkElevation() {
     if (geteuid() == 0) {
         return true;
     }
+    if (!m_sessionPassword.isEmpty()) {
+        return true;
+    }
+    if (QFile::exists("/etc/polkit-1/rules.d/10-warpman.rules") ||
+        QFile::exists("/usr/share/polkit-1/rules.d/10-warpman.rules")) {
+        return true;
+    }
     QProcess proc;
     proc.start("sudo", {"-n", "true"});
     proc.waitForFinished(800);
     return (proc.exitCode() == 0);
+}
+
+bool Backend::runPrivileged(const QString &command, const QStringList &args) {
+    if (geteuid() == 0) {
+        QProcess proc;
+        proc.start(command, args);
+        return proc.waitForFinished(15000) && (proc.exitCode() == 0);
+    }
+
+    // Try passwordless sudo first
+    {
+        QProcess proc;
+        QStringList fullArgs = QStringList{"-n", command} + args;
+        proc.start("sudo", fullArgs);
+        if (proc.waitForFinished(4000) && proc.exitCode() == 0) {
+            return true;
+        }
+    }
+
+    // Try sudo with held session password
+    if (!m_sessionPassword.isEmpty()) {
+        QProcess proc;
+        QStringList fullArgs = QStringList{"-S", "-p", "", command} + args;
+        proc.start("sudo", fullArgs);
+        proc.write((m_sessionPassword + "\n").toUtf8());
+        proc.closeWriteChannel();
+        if (proc.waitForFinished(15000) && proc.exitCode() == 0) {
+            return true;
+        }
+    }
+
+    // Fallback to direct execution (e.g. systemctl when polkit rule is active)
+    {
+        QProcess proc;
+        proc.start(command, args);
+        if (proc.waitForFinished(10000) && proc.exitCode() == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void Backend::ensurePolkitRule() {
+    if (QFile::exists("/etc/polkit-1/rules.d/10-warpman.rules") ||
+        QFile::exists("/usr/share/polkit-1/rules.d/10-warpman.rules")) {
+        return;
+    }
+
+    const QString ruleContent =
+        "// Allow members of wheel, sudo or admin to manage warp-svc.service without password prompts\n"
+        "polkit.addRule(function(action, subject) {\n"
+        "    if ((action.id == \"org.freedesktop.systemd1.manage-units\" ||\n"
+        "         action.id == \"org.freedesktop.systemd1.manage-unit-files\") &&\n"
+        "        (action.lookup(\"unit\") == \"warp-svc.service\" ||\n"
+        "         action.lookup(\"unit\") == \"warp-svc\" ||\n"
+        "         (action.lookup(\"files\") && action.lookup(\"files\").indexOf(\"warp-svc\") >= 0)) &&\n"
+        "        (subject.isInGroup(\"wheel\") || subject.isInGroup(\"sudo\") || subject.isInGroup(\"admin\"))) {\n"
+        "        return polkit.Result.YES;\n"
+        "    }\n"
+        "});\n";
+
+    QString script = QString("mkdir -p /etc/polkit-1/rules.d && "
+                             "cat << 'EOF' > /etc/polkit-1/rules.d/10-warpman.rules\n%1EOF\n"
+                             "chmod 644 /etc/polkit-1/rules.d/10-warpman.rules")
+                         .arg(ruleContent);
+
+    runPrivileged("bash", {"-c", script});
 }
 
 bool Backend::authenticateSudo(const QString &password) {
@@ -76,21 +163,26 @@ bool Backend::authenticateSudo(const QString &password) {
     emit sudoAuthFailedChanged();
 
     QProcess proc;
-    proc.start("sudo", {"-S", "-v"});
+    proc.start("sudo", {"-S", "-p", "", "-v"});
     proc.write((password + "\n").toUtf8());
     proc.closeWriteChannel();
 
     if (proc.waitForFinished(8000) && proc.exitCode() == 0) {
+        m_sessionPassword = password;
         m_isElevated = true;
         m_sudoAuthFailed = false;
         m_sudoGateActive = false;
+
+        // Auto-install Polkit rule to eliminate any further prompts from systemd/polkit
+        ensurePolkitRule();
+
         startSudoHold();
 
         emit elevationChanged();
         emit sudoAuthFailedChanged();
         emit sudoGateActiveChanged();
 
-        setMessage("Privileges granted. Sudo gate unlocked and held active.");
+        setMessage("Privileges granted. Session authorized without further password prompts.");
         sendNotification("Cloudflare WARP Manager", "Administrative privileges active for session.", "low", "security-high");
         setBusy(false);
 
@@ -210,12 +302,12 @@ void Backend::installWarp() {
         } else if (!QStandardPaths::findExecutable("paru").isEmpty()) {
             QProcess::execute("paru", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
         } else {
-            QProcess::execute("sudo", {"pacman", "-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
+            runPrivileged("pacman", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
         }
     } else if (QFile::exists("/etc/fedora-release")) {
-        QProcess::execute("sudo", {"dnf", "install", "-y", "cloudflare-warp"});
+        runPrivileged("dnf", {"install", "-y", "cloudflare-warp"});
     } else {
-        QProcess::execute("sudo", {"apt-get", "install", "-y", "cloudflare-warp"});
+        runPrivileged("apt-get", {"install", "-y", "cloudflare-warp"});
     }
 
     refreshStatus();
@@ -386,11 +478,7 @@ void Backend::startService() {
     setBusy(true);
     setMessage("Starting warp-svc daemon...");
     
-    // With sudo held active, sudo systemctl executes without prompting
-    int ret = QProcess::execute("sudo", {"systemctl", "start", "warp-svc"});
-    if (ret != 0) {
-        ret = QProcess::execute("systemctl", {"start", "warp-svc"});
-    }
+    runPrivileged("systemctl", {"start", "warp-svc"});
 
     refreshStatus();
     if (m_isServiceActive) {
@@ -412,10 +500,7 @@ void Backend::stopService() {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    int ret = QProcess::execute("sudo", {"systemctl", "stop", "warp-svc"});
-    if (ret != 0) {
-        QProcess::execute("systemctl", {"stop", "warp-svc"});
-    }
+    runPrivileged("systemctl", {"stop", "warp-svc"});
 
     refreshStatus();
     setMessage("WARP service stopped.");
@@ -497,9 +582,9 @@ void Backend::registerWarp() {
         startService();
     }
 
-    // Auto-confirm terms of service prompt with "y\n" or "yes"
+    // Auto-confirm terms of service prompt with --accept-tos or piped confirmation
     QProcess proc;
-    proc.start("bash", {"-c", "printf 'y\\nyes\\n' | warp-cli registration new 2>&1 || yes | warp-cli registration new 2>&1"});
+    proc.start("bash", {"-c", "warp-cli --accept-tos registration new 2>&1 || printf 'y\\nyes\\n' | warp-cli registration new 2>&1 || yes | warp-cli registration new 2>&1"});
     proc.waitForFinished(15000);
     QString out = QString::fromUtf8(proc.readAllStandardOutput() + proc.readAllStandardError()).trimmed();
 
@@ -525,12 +610,9 @@ void Backend::shutdownAndQuit() {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    // Stop and disable background service using held sudo privileges
+    // Stop and disable background service using held privileges
     if (m_isServiceActive) {
-        int ret = QProcess::execute("sudo", {"systemctl", "disable", "--now", "warp-svc"});
-        if (ret != 0) {
-            QProcess::execute("systemctl", {"disable", "--now", "warp-svc"});
-        }
+        runPrivileged("systemctl", {"disable", "--now", "warp-svc"});
     }
 
     // Stop user desktop service if any
