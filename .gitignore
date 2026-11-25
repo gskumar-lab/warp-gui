@@ -1,0 +1,11 @@
+build/
+.qmake.stash
+Makefile*
+*.o
+moc_*
+qrc_*
+*.pkg.tar.*
+pkgbuild/pkg/
+pkgbuild/src/
+*.deb
+*.rpm
