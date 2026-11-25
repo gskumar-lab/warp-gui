@@ -10,4 +10,4 @@ cd "$TEST_BUILD_DIR"
 qmake6 "$PROJECT_DIR/tests/warpman_tests.pro"
 make -j"$(nproc)"
 
-QT_QPA_PLATFORM=offscreen ./warpman_tests
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME="" DISPLAY= WAYLAND_DISPLAY= ./warpman_tests
