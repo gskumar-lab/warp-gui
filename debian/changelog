@@ -1,3 +1,11 @@
+warpman (1.0.5-1) unstable; urgency=medium
+
+  * Window close or Q keybind now hides to tray when minimize-to-tray is enabled.
+  * Optimize privilege escalation: remove redundant startup prompt, utilize polkit session caching.
+  * Add polkit rule for passwordless warp-svc unit management.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 20:45:00 +0530
+
 warpman (1.0.4-1) unstable; urgency=medium
 
   * Fix SystemTrayIcon menu assignment and enable widgets module.

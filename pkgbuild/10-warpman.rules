@@ -1,0 +1,8 @@
+// Allow members of wheel or sudo to manage warp-svc.service without password prompts
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "warp-svc.service" &&
+        (subject.isInGroup("wheel") || subject.isInGroup("sudo"))) {
+        return polkit.Result.YES;
+    }
+});

@@ -25,23 +25,27 @@ ApplicationWindow {
         }
     }
 
-    // Intercept Window Closing for Minimize to Tray
-    onClosing: function(close) {
+    // Helper to handle UI close (window close, Q keybind, dialog dismiss)
+    function handleUiClose() {
         if (backend && backend.minimizeToTray) {
-            close.accepted = false
             window.hide()
             if (!backend.hasShownTrayTip) {
                 backend.hasShownTrayTip = true
-                backend.sendNotification(qsTr("Cloudflare WARP"), qsTr("Warpman minimized to system tray. Click tray icon to restore."))
+                backend.sendNotification(qsTr("Cloudflare WARP"), qsTr("Warpman running in system tray. Click tray icon to restore."))
             }
         } else {
-            close.accepted = false
             if (backend) {
                 backend.shutdownAndQuit()
             } else {
                 Qt.quit()
             }
         }
+    }
+
+    // Intercept Window Closing for Minimize to Tray
+    onClosing: function(close) {
+        close.accepted = false
+        handleUiClose()
     }
 
     // System Tray Icon
@@ -105,7 +109,7 @@ ApplicationWindow {
 
     // Keyboard Shortcuts
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.toggleWarp() }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.shutdownAndQuit(); else Qt.quit() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: handleUiClose() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: helpOverlay.visible = !helpOverlay.visible }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.refreshStatus() }
     Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.connectWarp() }
@@ -432,7 +436,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.4"
+                    text: "warpman v1.0.5"
                     font.pixelSize: 11
                     color: "#555D68"
                 }
@@ -509,9 +513,9 @@ ApplicationWindow {
                     spacing: 12
 
                     Button {
-                        text: qsTr("Quit")
+                        text: qsTr("Close")
                         flat: true
-                        onClicked: if (backend) backend.shutdownAndQuit(); else Qt.quit()
+                        onClicked: handleUiClose()
                     }
 
                     Button {
@@ -697,7 +701,7 @@ ApplicationWindow {
                     Label { text: "<b>[ D ]</b> : " + qsTr("Disconnect"); font.pixelSize: 13 }
                     Label { text: "<b>[ R ]</b> : " + qsTr("R - Refresh Status"); font.pixelSize: 13 }
                     Label { text: "<b>[ ? ]</b> : " + qsTr("? - Toggle Help"); font.pixelSize: 13 }
-                    Label { text: "<b>[ Q ]</b> : " + qsTr("Quit (Disable All Services)"); font.pixelSize: 13 }
+                    Label { text: "<b>[ Q ]</b> : " + (backend && backend.minimizeToTray ? qsTr("Close Window (Keep in tray)") : qsTr("Quit (Disable All Services)")); font.pixelSize: 13 }
                 }
 
                 Item { Layout.fillHeight: true }

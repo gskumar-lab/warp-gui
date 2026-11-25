@@ -9,3 +9,4 @@ override_dh_auto_install:
 	install -Dm755 build/warpman debian/warpman/usr/bin/warpman
 	install -Dm644 pkgbuild/warpman.desktop debian/warpman/usr/share/applications/warpman.desktop
 	install -Dm644 pkgbuild/warpman.svg debian/warpman/usr/share/icons/hicolor/scalable/apps/warpman.svg
+	install -Dm644 pkgbuild/10-warpman.rules debian/warpman/usr/share/polkit-1/rules.d/10-warpman.rules

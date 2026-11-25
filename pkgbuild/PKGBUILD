@@ -1,5 +1,5 @@
 pkgname=warpman
-pkgver=1.0.4
+pkgver=1.0.5
 pkgrel=1
 pkgdesc='Desktop manager for Cloudflare WARP'
 arch=('x86_64' 'aarch64')
@@ -19,4 +19,5 @@ package() {
   install -Dm755 build/warpman "$pkgdir/usr/bin/warpman"
   install -Dm644 "$startdir/warpman.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/warpman.svg"
   install -Dm644 "$startdir/warpman.desktop" "$pkgdir/usr/share/applications/warpman.desktop"
+  install -Dm644 "$startdir/10-warpman.rules" "$pkgdir/usr/share/polkit-1/rules.d/10-warpman.rules"
 }

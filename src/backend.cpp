@@ -163,10 +163,9 @@ void Backend::updateModeDescription() {
 }
 
 void Backend::checkStartupState() {
-    // 1. Check elevated permissions on opening
-    if (!m_isElevated) {
-        requestElevation();
-    }
+    // Silently check if already elevated without prompting
+    m_isElevated = checkElevation();
+    emit elevationChanged();
 
     // Requirement 1: Check if Cloudflare WARP is installed BEFORE service checkup
     const QString warpCli = QStandardPaths::findExecutable("warp-cli");
@@ -275,14 +274,21 @@ void Backend::startService() {
     setBusy(true);
     setMessage("Starting warp-svc daemon...");
     
-    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-        QProcess::execute("pkexec", {"systemctl", "start", "warp-svc"});
-    } else {
-        QProcess::execute("sudo", {"systemctl", "start", "warp-svc"});
+    // Direct systemctl execution uses Polkit (org.freedesktop.systemd1.manage-units)
+    // with auth_admin_keep session authorization or the warpman polkit rule
+    int ret = QProcess::execute("systemctl", {"start", "warp-svc"});
+    if (ret != 0) {
+        if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+            QProcess::execute("pkexec", {"systemctl", "start", "warp-svc"});
+        } else {
+            QProcess::execute("sudo", {"systemctl", "start", "warp-svc"});
+        }
     }
 
     refreshStatus();
     if (m_isServiceActive) {
+        m_isElevated = true;
+        emit elevationChanged();
         setMessage("WARP service started successfully.");
         checkRegistration();
     } else {
@@ -299,10 +305,13 @@ void Backend::stopService() {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-        QProcess::execute("pkexec", {"systemctl", "stop", "warp-svc"});
-    } else {
-        QProcess::execute("sudo", {"systemctl", "stop", "warp-svc"});
+    int ret = QProcess::execute("systemctl", {"stop", "warp-svc"});
+    if (ret != 0) {
+        if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+            QProcess::execute("pkexec", {"systemctl", "stop", "warp-svc"});
+        } else {
+            QProcess::execute("sudo", {"systemctl", "stop", "warp-svc"});
+        }
     }
 
     refreshStatus();
@@ -405,16 +414,21 @@ void Backend::shutdownAndQuit() {
     setBusy(true);
     setMessage("Disabling all services and quitting...");
 
-    // Disconnect client
-    if (m_isInstalled) {
+    // Disconnect client if connected
+    if (m_isInstalled && m_isConnected) {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    // Stop and disable background service (all services must be disabled)
-    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
-        QProcess::execute("pkexec", {"systemctl", "disable", "--now", "warp-svc"});
-    } else {
-        QProcess::execute("sudo", {"systemctl", "disable", "--now", "warp-svc"});
+    // Stop and disable background service only if it was running
+    if (m_isServiceActive) {
+        int ret = QProcess::execute("systemctl", {"disable", "--now", "warp-svc"});
+        if (ret != 0) {
+            if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+                QProcess::execute("pkexec", {"systemctl", "disable", "--now", "warp-svc"});
+            } else {
+                QProcess::execute("sudo", {"systemctl", "disable", "--now", "warp-svc"});
+            }
+        }
     }
 
     // Stop user desktop service if any

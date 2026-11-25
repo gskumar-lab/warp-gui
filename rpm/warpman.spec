@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.4
+Version:        1.0.5
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -33,13 +33,20 @@ rm -rf $RPM_BUILD_ROOT
 install -Dm755 build/%{name} %{buildroot}%{_bindir}/%{name}
 install -Dm644 pkgbuild/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
 install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %files
 %{_bindir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+%{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.5-1
+- Window close and Q keybind hide to tray when minimize-to-tray is enabled
+- Remove redundant startup privilege prompt and optimize polkit caching
+- Add polkit rule for warp-svc
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.4-1
 - Fix SystemTrayIcon menu assignment and enable widgets module
 - Add automated offscreen QML test
