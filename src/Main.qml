@@ -15,17 +15,19 @@ ApplicationWindow {
     color: "#111215"
 
     Material.theme: Material.Dark
-    Material.accent: theme.accent
-    Material.roundedScale: theme.radius
+    Material.accent: (theme && theme.accent) ? theme.accent : "#FFD60A"
+    Material.roundedScale: (theme && theme.radius !== undefined) ? theme.radius : 0
 
     // Startup Checks
     Component.onCompleted: {
-        backend.checkStartupState()
+        if (backend) {
+            backend.checkStartupState()
+        }
     }
 
     // Intercept Window Closing for Minimize to Tray
     onClosing: function(close) {
-        if (backend.minimizeToTray) {
+        if (backend && backend.minimizeToTray) {
             close.accepted = false
             window.hide()
             if (!backend.hasShownTrayTip) {
@@ -34,7 +36,11 @@ ApplicationWindow {
             }
         } else {
             close.accepted = false
-            backend.shutdownAndQuit()
+            if (backend) {
+                backend.shutdownAndQuit()
+            } else {
+                Qt.quit()
+            }
         }
     }
 
@@ -42,10 +48,11 @@ ApplicationWindow {
     Platform.SystemTrayIcon {
         id: trayIcon
         visible: true
+        icon.name: "network-vpn"
         icon.source: "qrc:/warpman.svg"
-        tooltip: "Cloudflare WARP: " + backend.statusText
+        tooltip: "Cloudflare WARP: " + (backend ? backend.statusText : "")
 
-        Platform.Menu {
+        menu: Platform.Menu {
             Platform.MenuItem {
                 text: qsTr("Open Warpman")
                 onTriggered: {
@@ -55,17 +62,17 @@ ApplicationWindow {
                 }
             }
             Platform.MenuItem {
-                text: backend.isConnected ? qsTr("Disconnect") : qsTr("Connect")
-                onTriggered: backend.toggleWarp()
+                text: (backend && backend.isConnected) ? qsTr("Disconnect") : qsTr("Connect")
+                onTriggered: if (backend) backend.toggleWarp()
             }
             Platform.MenuItem {
-                text: qsTr("Current Mode") + ": " + backend.currentMode.toUpperCase()
+                text: qsTr("Current Mode") + ": " + ((backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP")
                 enabled: false
             }
             Platform.MenuSeparator {}
             Platform.MenuItem {
                 text: qsTr("Quit (Disable All Services)")
-                onTriggered: backend.shutdownAndQuit()
+                onTriggered: if (backend) backend.shutdownAndQuit()
             }
         }
 
@@ -97,17 +104,17 @@ ApplicationWindow {
     }
 
     // Keyboard Shortcuts
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.toggleWarp() }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: backend.shutdownAndQuit() }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.toggleWarp() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.shutdownAndQuit(); else Qt.quit() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: helpOverlay.visible = !helpOverlay.visible }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.refreshStatus() }
-    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: backend.connectWarp() }
-    Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: backend.disconnectWarp() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.refreshStatus() }
+    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.connectWarp() }
+    Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.disconnectWarp() }
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { 
         if (helpOverlay.visible) helpOverlay.visible = false;
         if (serviceDialog.visible) serviceDialog.visible = false;
         if (registrationDialog.visible) registrationDialog.visible = false;
-        if (installDialog.visible && backend.isInstalled) installDialog.visible = false;
+        if (installDialog.visible && backend && backend.isInstalled) installDialog.visible = false;
     } }
 
     ColumnLayout {
@@ -132,18 +139,18 @@ ApplicationWindow {
             CheckBox {
                 id: trayCheckBox
                 text: qsTr("Minimize to Tray")
-                checked: backend.minimizeToTray
+                checked: backend ? backend.minimizeToTray : true
                 font.pixelSize: 12
-                onToggled: backend.minimizeToTray = checked
+                onToggled: if (backend) backend.minimizeToTray = checked
             }
 
             // Elevated Permissions Badge / Action
             Rectangle {
                 Layout.preferredHeight: 32
                 Layout.preferredWidth: elevationRow.implicitWidth + 16
-                radius: Math.max(4, theme.radius)
-                color: backend.isElevated ? "#143020" : "#382210"
-                border.color: backend.isElevated ? "#34C759" : "#FF9F0A"
+                radius: Math.max(4, (theme ? theme.radius : 0))
+                color: (backend && backend.isElevated) ? "#143020" : "#382210"
+                border.color: (backend && backend.isElevated) ? "#34C759" : "#FF9F0A"
                 border.width: 1
 
                 RowLayout {
@@ -152,19 +159,19 @@ ApplicationWindow {
                     spacing: 6
 
                     Text {
-                        text: backend.isElevated ? "🛡️ Elevated" : "⚠️ Unprivileged"
+                        text: (backend && backend.isElevated) ? "🛡️ Elevated" : "⚠️ Unprivileged"
                         font.pixelSize: 12
                         font.bold: true
-                        color: backend.isElevated ? "#34C759" : "#FF9F0A"
+                        color: (backend && backend.isElevated) ? "#34C759" : "#FF9F0A"
                     }
 
                     Button {
-                        visible: !backend.isElevated
+                        visible: !(backend && backend.isElevated)
                         text: "Authorize"
                         flat: true
                         font.pixelSize: 11
                         Layout.preferredHeight: 22
-                        onClicked: backend.requestElevation()
+                        onClicked: if (backend) backend.requestElevation()
                     }
                 }
             }
@@ -173,7 +180,7 @@ ApplicationWindow {
                 text: "↻ R"
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("R - Refresh Status")
-                onClicked: backend.refreshStatus()
+                onClicked: if (backend) backend.refreshStatus()
             }
 
             Button {
@@ -188,9 +195,9 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             height: 72
-            radius: Math.max(6, theme.radius)
+            radius: Math.max(6, (theme ? theme.radius : 0))
             color: "#181A22"
-            border.color: backend.isConnected ? "#34C759" : (backend.isServiceActive ? "#FF9F0A" : "#FF453A")
+            border.color: (backend && backend.isConnected) ? "#34C759" : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A")
             border.width: 1
 
             RowLayout {
@@ -203,7 +210,7 @@ ApplicationWindow {
                     width: 14
                     height: 14
                     radius: 7
-                    color: backend.isConnected ? "#34C759" : (backend.isServiceActive ? "#FF9F0A" : "#FF453A")
+                    color: (backend && backend.isConnected) ? "#34C759" : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A")
                 }
 
                 ColumnLayout {
@@ -211,14 +218,14 @@ ApplicationWindow {
                     spacing: 2
 
                     Text {
-                        text: backend.isConnected ? qsTr("Connected") : (backend.isServiceActive ? qsTr("Disconnected") : qsTr("Service Stopped"))
+                        text: (backend && backend.isConnected) ? qsTr("Connected") : ((backend && backend.isServiceActive) ? qsTr("Disconnected") : qsTr("Service Stopped"))
                         font.pixelSize: 16
                         font.bold: true
                         color: "#FFFFFF"
                     }
 
                     Text {
-                        text: backend.statusText
+                        text: backend ? backend.statusText : ""
                         font.pixelSize: 12
                         color: "#9AA0A6"
                     }
@@ -229,17 +236,17 @@ ApplicationWindow {
                     Layout.preferredHeight: 28
                     Layout.preferredWidth: regStatusText.implicitWidth + 18
                     radius: 14
-                    color: backend.isRegistered ? "#16281E" : "#321616"
-                    border.color: backend.isRegistered ? "#34C759" : "#FF453A"
+                    color: (backend && backend.isRegistered) ? "#16281E" : "#321616"
+                    border.color: (backend && backend.isRegistered) ? "#34C759" : "#FF453A"
                     border.width: 1
 
                     Text {
                         id: regStatusText
                         anchors.centerIn: parent
-                        text: backend.isRegistered ? "✓ Registered" : "! Missing Registration"
+                        text: (backend && backend.isRegistered) ? "✓ Registered" : "! Missing Registration"
                         font.pixelSize: 11
                         font.bold: true
-                        color: backend.isRegistered ? "#34C759" : "#FF453A"
+                        color: (backend && backend.isRegistered) ? "#34C759" : "#FF453A"
                     }
                 }
             }
@@ -249,7 +256,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 88
-            radius: Math.max(6, theme.radius)
+            radius: Math.max(6, (theme ? theme.radius : 0))
             color: "#161820"
             border.color: "#282C37"
             border.width: 1
@@ -274,30 +281,30 @@ ApplicationWindow {
                         Layout.preferredHeight: 26
                         Layout.preferredWidth: currentModeBadgeText.implicitWidth + 18
                         radius: 4
-                        color: theme.accent
+                        color: (theme && theme.accent) ? theme.accent : "#FFD60A"
                         
                         Text {
                             id: currentModeBadgeText
                             anchors.centerIn: parent
-                            text: backend.currentMode.toUpperCase()
+                            text: (backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP"
                             font.pixelSize: 12
                             font.bold: true
-                            color: theme.accentForeground
+                            color: (theme && theme.accentForeground) ? theme.accentForeground : "black"
                         }
                     }
 
                     Item { Layout.fillWidth: true }
 
                     Text {
-                        text: backend.isConnected ? "🟢 Active Tunnel" : "⚪ Standby"
+                        text: (backend && backend.isConnected) ? "🟢 Active Tunnel" : "⚪ Standby"
                         font.pixelSize: 12
-                        color: backend.isConnected ? "#34C759" : "#808892"
+                        color: (backend && backend.isConnected) ? "#34C759" : "#808892"
                     }
                 }
 
                 Text {
                     Layout.fillWidth: true
-                    text: backend.modeDescription
+                    text: backend ? backend.modeDescription : ""
                     font.pixelSize: 12
                     color: "#B4BCC8"
                     wrapMode: Text.WordWrap
@@ -309,7 +316,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: Math.max(8, theme.radius)
+            radius: Math.max(8, (theme ? theme.radius : 0))
             color: "#181A22"
 
             ColumnLayout {
@@ -321,18 +328,18 @@ ApplicationWindow {
                     Layout.preferredWidth: 280
                     Layout.preferredHeight: 64
                     highlighted: true
-                    Material.accent: backend.isConnected ? "#FF453A" : theme.accent
+                    Material.accent: (backend && backend.isConnected) ? "#FF453A" : ((theme && theme.accent) ? theme.accent : "#FFD60A")
 
                     contentItem: Text {
-                        text: backend.isConnected ? qsTr("Disconnect") : qsTr("Connect")
+                        text: (backend && backend.isConnected) ? qsTr("Disconnect") : qsTr("Connect")
                         font.pixelSize: 18
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
-                        color: backend.isConnected ? "white" : theme.accentForeground
+                        color: (backend && backend.isConnected) ? "white" : ((theme && theme.accentForeground) ? theme.accentForeground : "black")
                     }
 
-                    onClicked: backend.toggleWarp()
+                    onClicked: if (backend) backend.toggleWarp()
                 }
 
                 Text {
@@ -361,13 +368,13 @@ ApplicationWindow {
                 spacing: 8
 
                 Repeater {
-                    model: backend.availableModes
+                    model: backend ? backend.availableModes : []
 
                     Button {
                         text: modelData
-                        flat: backend.currentMode !== modelData
-                        highlighted: backend.currentMode === modelData
-                        onClicked: backend.setMode(modelData)
+                        flat: (backend ? backend.currentMode : "") !== modelData
+                        highlighted: (backend ? backend.currentMode : "") === modelData
+                        onClicked: if (backend) backend.setMode(modelData)
                     }
                 }
             }
@@ -380,25 +387,25 @@ ApplicationWindow {
 
             Button {
                 text: qsTr("Start Service")
-                enabled: !backend.isServiceActive
-                onClicked: backend.startService()
+                enabled: !(backend && backend.isServiceActive)
+                onClicked: if (backend) backend.startService()
             }
 
             Button {
                 text: qsTr("Stop Service")
-                enabled: backend.isServiceActive
-                onClicked: backend.stopService()
+                enabled: (backend && backend.isServiceActive)
+                onClicked: if (backend) backend.stopService()
             }
 
             Button {
                 text: qsTr("Register Client")
-                onClicked: backend.registerWarp()
+                onClicked: if (backend) backend.registerWarp()
             }
 
             Item { Layout.fillWidth: true }
 
             BusyIndicator {
-                running: backend.isBusy
+                running: backend ? backend.isBusy : false
                 implicitWidth: 30
                 implicitHeight: 30
             }
@@ -418,14 +425,14 @@ ApplicationWindow {
 
                 Text {
                     Layout.fillWidth: true
-                    text: backend.lastMessage.length > 0 ? backend.lastMessage : "Ready"
+                    text: (backend && backend.lastMessage.length > 0) ? backend.lastMessage : "Ready"
                     font.pixelSize: 11
                     color: "#A0A8B0"
                     elide: Text.ElideRight
                 }
 
                 Text {
-                    text: "warpman v1.0.3"
+                    text: "warpman v1.0.4"
                     font.pixelSize: 11
                     color: "#555D68"
                 }
@@ -442,11 +449,11 @@ ApplicationWindow {
 
         Rectangle {
             width: 520
-            height: backend.installFailed ? 300 : 250
+            height: (backend && backend.installFailed) ? 300 : 250
             anchors.centerIn: parent
-            radius: Math.max(8, theme.radius)
+            radius: Math.max(8, (theme ? theme.radius : 0))
             color: "#1F212A"
-            border.color: backend.installFailed ? "#FF453A" : theme.accent
+            border.color: (backend && backend.installFailed) ? "#FF453A" : ((theme && theme.accent) ? theme.accent : "#FFD60A")
             border.width: 1
 
             ColumnLayout {
@@ -455,7 +462,7 @@ ApplicationWindow {
                 spacing: 14
 
                 Text {
-                    text: backend.installFailed ? "❌ " + qsTr("WARP Installation Failed") : "📦 " + qsTr("Cloudflare WARP Not Installed")
+                    text: (backend && backend.installFailed) ? "❌ " + qsTr("WARP Installation Failed") : "📦 " + qsTr("Cloudflare WARP Not Installed")
                     font.pixelSize: 18
                     font.bold: true
                     color: "#FFFFFF"
@@ -463,7 +470,7 @@ ApplicationWindow {
 
                 Text {
                     Layout.fillWidth: true
-                    text: backend.installFailed 
+                    text: (backend && backend.installFailed)
                         ? qsTr("Automatic installation could not be completed. Please install Cloudflare WARP manually by running the command below in your terminal:")
                         : qsTr("Cloudflare WARP (warp-cli) is not installed on this machine. Cloudflare WARP is required for Warpman to function.")
                     font.pixelSize: 13
@@ -473,7 +480,7 @@ ApplicationWindow {
 
                 // Command Box if installation failed
                 Rectangle {
-                    visible: backend.installFailed
+                    visible: backend ? backend.installFailed : false
                     Layout.fillWidth: true
                     height: 40
                     radius: 4
@@ -487,7 +494,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: backend.suggestedInstallCommand
+                            text: backend ? backend.suggestedInstallCommand : ""
                             font.family: "monospace"
                             font.pixelSize: 12
                             color: "#58A6FF"
@@ -504,13 +511,13 @@ ApplicationWindow {
                     Button {
                         text: qsTr("Quit")
                         flat: true
-                        onClicked: backend.shutdownAndQuit()
+                        onClicked: if (backend) backend.shutdownAndQuit(); else Qt.quit()
                     }
 
                     Button {
-                        text: backend.installFailed ? qsTr("Retry Install") : qsTr("Install Cloudflare WARP")
+                        text: (backend && backend.installFailed) ? qsTr("Retry Install") : qsTr("Install Cloudflare WARP")
                         highlighted: true
-                        onClicked: backend.installWarp()
+                        onClicked: if (backend) backend.installWarp()
                     }
                 }
             }
@@ -528,7 +535,7 @@ ApplicationWindow {
             width: 480
             height: 240
             anchors.centerIn: parent
-            radius: Math.max(8, theme.radius)
+            radius: Math.max(8, (theme ? theme.radius : 0))
             color: "#1F212A"
             border.color: "#FF9F0A"
             border.width: 1
@@ -570,7 +577,7 @@ ApplicationWindow {
                         highlighted: true
                         onClicked: {
                             serviceDialog.visible = false
-                            backend.startService()
+                            if (backend) backend.startService()
                         }
                     }
                 }
@@ -589,9 +596,9 @@ ApplicationWindow {
             width: 480
             height: 250
             anchors.centerIn: parent
-            radius: Math.max(8, theme.radius)
+            radius: Math.max(8, (theme ? theme.radius : 0))
             color: "#1F212A"
-            border.color: theme.accent
+            border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
             border.width: 1
 
             ColumnLayout {
@@ -631,7 +638,7 @@ ApplicationWindow {
                         highlighted: true
                         onClicked: {
                             registrationDialog.visible = false
-                            backend.registerWarp()
+                            if (backend) backend.registerWarp()
                         }
                     }
                 }
@@ -655,9 +662,9 @@ ApplicationWindow {
             width: 460
             height: 400
             anchors.centerIn: parent
-            radius: Math.max(8, theme.radius)
+            radius: Math.max(8, (theme ? theme.radius : 0))
             color: "#1E2028"
-            border.color: theme.accent
+            border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
             border.width: 1
 
             ColumnLayout {

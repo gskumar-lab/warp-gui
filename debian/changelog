@@ -1,3 +1,10 @@
+warpman (1.0.4-1) unstable; urgency=medium
+
+  * Fix SystemTrayIcon menu assignment and enable widgets module.
+  * Add QML component offscreen loading test.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 20:34:00 +0530
+
 warpman (1.0.3-1) unstable; urgency=medium
 
   * Add pre-service check for warp-cli with installation prompt.

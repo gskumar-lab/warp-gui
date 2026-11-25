@@ -1,4 +1,4 @@
-#include <QGuiApplication>
+#include <QApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -10,11 +10,11 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.setApplicationName("warpman");
-    app.setApplicationVersion("1.0.3");
+    app.setApplicationVersion("1.0.4");
     app.setDesktopFileName("warpman");
-    app.setWindowIcon(QIcon::fromTheme("warpman"));
+    app.setWindowIcon(QIcon::fromTheme("warpman", QIcon(":/warpman.svg")));
 
     QQuickStyle::setStyle("Material");
 

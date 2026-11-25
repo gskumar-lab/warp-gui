@@ -1,6 +1,8 @@
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
 
 #include "backend.h"
 #include "theme.h"
@@ -71,6 +73,18 @@ private slots:
         QCOMPARE(translator.currentLanguage(), QString("en"));
         // Untranslated or missing string returns null/empty
         QVERIFY(translator.translate("Main", "UnmappedKey").isNull());
+    }
+
+    void testQmlLoadsCleanly() {
+        QQmlApplicationEngine engine;
+        Theme theme;
+        Translator translator;
+        Backend backend;
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
     }
 };
 
