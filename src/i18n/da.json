@@ -1,0 +1,19 @@
+{
+    "Cloudflare WARP Manager": "Cloudflare WARP Styring",
+    "Connected": "Forbundet",
+    "Disconnected": "Afbrudt",
+    "Service Stopped": "Tjeneste stoppet",
+    "Connect": "Forbind",
+    "Disconnect": "Afbryd",
+    "Toggle": "Skift",
+    "Start Service": "Start tjeneste",
+    "Stop Service": "Stop tjeneste",
+    "Register Client": "Registrer klient",
+    "Change Mode": "Skift tilstand",
+    "Current Mode": "Nuværende tilstand",
+    "Keyboard Shortcuts": "Tastaturgenveje",
+    "Space - Toggle Connection": "Mellemrum - Skift forbindelse",
+    "Q - Quit": "Q - Afslut",
+    "? - Toggle Help": "? - Vis hjælp",
+    "R - Refresh Status": "R - Genindlæs status"
+}

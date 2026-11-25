@@ -1,0 +1,19 @@
+{
+    "Cloudflare WARP Manager": "Cloudflare WARP Manager",
+    "Connected": "Connected",
+    "Disconnected": "Disconnected",
+    "Service Stopped": "Service Stopped",
+    "Connect": "Connect",
+    "Disconnect": "Disconnect",
+    "Toggle": "Toggle",
+    "Start Service": "Start Service",
+    "Stop Service": "Stop Service",
+    "Register Client": "Register Client",
+    "Change Mode": "Change Mode",
+    "Current Mode": "Current Mode",
+    "Keyboard Shortcuts": "Keyboard Shortcuts",
+    "Space - Toggle Connection": "Space - Toggle Connection",
+    "Q - Quit": "Q - Quit",
+    "? - Toggle Help": " ? - Toggle Help",
+    "R - Refresh Status": "R - Refresh Status"
+}
