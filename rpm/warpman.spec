@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.2
+Version:        1.0.3
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -40,6 +40,11 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.3-1
+- Add pre-service check for warp-cli with installation prompt
+- Add minimize-to-tray support
+- Disable all services automatically on full exit
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.2-1
 - Add startup elevation, service, and registration prompts
 - Add dedicated current mode status card

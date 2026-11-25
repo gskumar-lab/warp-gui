@@ -25,6 +25,14 @@ private slots:
         QVERIFY(backend.modeDescription().contains("WARP", Qt::CaseInsensitive));
     }
 
+    void testInstallCommandAndTray() {
+        Backend backend;
+        QVERIFY(backend.suggestedInstallCommand().contains("cloudflare-warp"));
+        QVERIFY(backend.minimizeToTray() == true || backend.minimizeToTray() == false);
+        backend.setMinimizeToTray(true);
+        QCOMPARE(backend.minimizeToTray(), true);
+    }
+
     void testThemeFallback() {
         QTemporaryDir dir;
         Theme theme(dir.path());

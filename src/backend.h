@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QProcess>
+#include <QSettings>
 
 class Backend : public QObject {
     Q_OBJECT
@@ -20,6 +21,10 @@ class Backend : public QObject {
     Q_PROPERTY(QStringList availableModes READ availableModes CONSTANT)
     Q_PROPERTY(bool isBusy READ isBusy NOTIFY busyChanged)
     Q_PROPERTY(QString lastMessage READ lastMessage NOTIFY messageChanged)
+    Q_PROPERTY(bool installFailed READ installFailed NOTIFY installStatusChanged)
+    Q_PROPERTY(QString suggestedInstallCommand READ suggestedInstallCommand CONSTANT)
+    Q_PROPERTY(bool minimizeToTray READ minimizeToTray WRITE setMinimizeToTray NOTIFY minimizeToTrayChanged)
+    Q_PROPERTY(bool hasShownTrayTip READ hasShownTrayTip WRITE setHasShownTrayTip NOTIFY hasShownTrayTipChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -36,11 +41,20 @@ public:
     QStringList availableModes() const { return m_availableModes; }
     bool isBusy() const { return m_isBusy; }
     QString lastMessage() const { return m_lastMessage; }
+    bool installFailed() const { return m_installFailed; }
+    QString suggestedInstallCommand() const;
+
+    bool minimizeToTray() const { return m_minimizeToTray; }
+    void setMinimizeToTray(bool value);
+
+    bool hasShownTrayTip() const { return m_hasShownTrayTip; }
+    void setHasShownTrayTip(bool value) { m_hasShownTrayTip = value; }
 
     Q_INVOKABLE void requestElevation();
     Q_INVOKABLE void checkStartupState();
     Q_INVOKABLE void checkRegistration();
     Q_INVOKABLE void refreshStatus();
+    Q_INVOKABLE void installWarp();
     Q_INVOKABLE void toggleWarp();
     Q_INVOKABLE void connectWarp();
     Q_INVOKABLE void disconnectWarp();
@@ -48,6 +62,7 @@ public:
     Q_INVOKABLE void stopService();
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void registerWarp();
+    Q_INVOKABLE void shutdownAndQuit();
 
 signals:
     void statusChanged();
@@ -55,6 +70,10 @@ signals:
     void registrationChanged();
     void busyChanged();
     void messageChanged();
+    void installStatusChanged();
+    void minimizeToTrayChanged();
+    void hasShownTrayTipChanged();
+    void installPromptRequested();
     void servicePromptRequested();
     void registrationPromptRequested();
     void notificationRequested(const QString &title, const QString &message);
@@ -73,6 +92,9 @@ private:
     bool m_isRegistered = true;
     bool m_isConnected = false;
     bool m_isBusy = false;
+    bool m_installFailed = false;
+    bool m_minimizeToTray = true;
+    bool m_hasShownTrayTip = false;
 
     QString m_statusText = "Checking...";
     QString m_currentMode = "warp";

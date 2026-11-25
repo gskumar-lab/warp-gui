@@ -2,13 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import Qt.labs.platform as Platform
 
 ApplicationWindow {
     id: window
     width: 780
-    height: 660
+    height: 680
     minimumWidth: 680
-    minimumHeight: 560
+    minimumHeight: 580
     visible: true
     title: qsTr("Cloudflare WARP Manager")
     color: "#111215"
@@ -22,9 +23,71 @@ ApplicationWindow {
         backend.checkStartupState()
     }
 
+    // Intercept Window Closing for Minimize to Tray
+    onClosing: function(close) {
+        if (backend.minimizeToTray) {
+            close.accepted = false
+            window.hide()
+            if (!backend.hasShownTrayTip) {
+                backend.hasShownTrayTip = true
+                backend.sendNotification(qsTr("Cloudflare WARP"), qsTr("Warpman minimized to system tray. Click tray icon to restore."))
+            }
+        } else {
+            close.accepted = false
+            backend.shutdownAndQuit()
+        }
+    }
+
+    // System Tray Icon
+    Platform.SystemTrayIcon {
+        id: trayIcon
+        visible: true
+        icon.source: "qrc:/warpman.svg"
+        tooltip: "Cloudflare WARP: " + backend.statusText
+
+        Platform.Menu {
+            Platform.MenuItem {
+                text: qsTr("Open Warpman")
+                onTriggered: {
+                    window.show()
+                    window.raise()
+                    window.requestActivate()
+                }
+            }
+            Platform.MenuItem {
+                text: backend.isConnected ? qsTr("Disconnect") : qsTr("Connect")
+                onTriggered: backend.toggleWarp()
+            }
+            Platform.MenuItem {
+                text: qsTr("Current Mode") + ": " + backend.currentMode.toUpperCase()
+                enabled: false
+            }
+            Platform.MenuSeparator {}
+            Platform.MenuItem {
+                text: qsTr("Quit (Disable All Services)")
+                onTriggered: backend.shutdownAndQuit()
+            }
+        }
+
+        onActivated: function(reason) {
+            if (reason === Platform.SystemTrayIcon.Trigger || reason === Platform.SystemTrayIcon.DoubleClick) {
+                if (window.visible) {
+                    window.hide()
+                } else {
+                    window.show()
+                    window.raise()
+                    window.requestActivate()
+                }
+            }
+        }
+    }
+
     // Connect Backend Signals to Interactive Modals
     Connections {
         target: backend
+        function onInstallPromptRequested() {
+            installDialog.visible = true
+        }
         function onServicePromptRequested() {
             serviceDialog.visible = true
         }
@@ -35,7 +98,7 @@ ApplicationWindow {
 
     // Keyboard Shortcuts
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.toggleWarp() }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: backend.shutdownAndQuit() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: helpOverlay.visible = !helpOverlay.visible }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.refreshStatus() }
     Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: backend.connectWarp() }
@@ -44,6 +107,7 @@ ApplicationWindow {
         if (helpOverlay.visible) helpOverlay.visible = false;
         if (serviceDialog.visible) serviceDialog.visible = false;
         if (registrationDialog.visible) registrationDialog.visible = false;
+        if (installDialog.visible && backend.isInstalled) installDialog.visible = false;
     } }
 
     ColumnLayout {
@@ -51,7 +115,7 @@ ApplicationWindow {
         anchors.margins: 24
         spacing: 16
 
-        // Top Navigation & Elevation Indicator
+        // Top Navigation & Settings
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
@@ -64,9 +128,18 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
+            // Minimize to Tray Checkbox
+            CheckBox {
+                id: trayCheckBox
+                text: qsTr("Minimize to Tray")
+                checked: backend.minimizeToTray
+                font.pixelSize: 12
+                onToggled: backend.minimizeToTray = checked
+            }
+
             // Elevated Permissions Badge / Action
             Rectangle {
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: 32
                 Layout.preferredWidth: elevationRow.implicitWidth + 16
                 radius: Math.max(4, theme.radius)
                 color: backend.isElevated ? "#143020" : "#382210"
@@ -90,7 +163,7 @@ ApplicationWindow {
                         text: "Authorize"
                         flat: true
                         font.pixelSize: 11
-                        Layout.preferredHeight: 24
+                        Layout.preferredHeight: 22
                         onClicked: backend.requestElevation()
                     }
                 }
@@ -352,7 +425,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.0.2"
+                    text: "warpman v1.0.3"
                     font.pixelSize: 11
                     color: "#555D68"
                 }
@@ -360,7 +433,91 @@ ApplicationWindow {
         }
     }
 
-    // Modal Dialog: Service Not Running Prompt
+    // Modal Dialog 1: Cloudflare WARP Not Installed (Highest Priority)
+    Rectangle {
+        id: installDialog
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.8)
+        visible: false
+
+        Rectangle {
+            width: 520
+            height: backend.installFailed ? 300 : 250
+            anchors.centerIn: parent
+            radius: Math.max(8, theme.radius)
+            color: "#1F212A"
+            border.color: backend.installFailed ? "#FF453A" : theme.accent
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 14
+
+                Text {
+                    text: backend.installFailed ? "❌ " + qsTr("WARP Installation Failed") : "📦 " + qsTr("Cloudflare WARP Not Installed")
+                    font.pixelSize: 18
+                    font.bold: true
+                    color: "#FFFFFF"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: backend.installFailed 
+                        ? qsTr("Automatic installation could not be completed. Please install Cloudflare WARP manually by running the command below in your terminal:")
+                        : qsTr("Cloudflare WARP (warp-cli) is not installed on this machine. Cloudflare WARP is required for Warpman to function.")
+                    font.pixelSize: 13
+                    color: "#C5CCD6"
+                    wrapMode: Text.WordWrap
+                }
+
+                // Command Box if installation failed
+                Rectangle {
+                    visible: backend.installFailed
+                    Layout.fillWidth: true
+                    height: 40
+                    radius: 4
+                    color: "#101216"
+                    border.color: "#303440"
+                    border.width: 1
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: backend.suggestedInstallCommand
+                            font.family: "monospace"
+                            font.pixelSize: 12
+                            color: "#58A6FF"
+                        }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    spacing: 12
+
+                    Button {
+                        text: qsTr("Quit")
+                        flat: true
+                        onClicked: backend.shutdownAndQuit()
+                    }
+
+                    Button {
+                        text: backend.installFailed ? qsTr("Retry Install") : qsTr("Install Cloudflare WARP")
+                        highlighted: true
+                        onClicked: backend.installWarp()
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal Dialog 2: Service Not Running Prompt
     Rectangle {
         id: serviceDialog
         anchors.fill: parent
@@ -421,7 +578,7 @@ ApplicationWindow {
         }
     }
 
-    // Modal Dialog: Missing Registration Prompt
+    // Modal Dialog 3: Missing Registration Prompt
     Rectangle {
         id: registrationDialog
         anchors.fill: parent
@@ -496,7 +653,7 @@ ApplicationWindow {
 
         Rectangle {
             width: 460
-            height: 380
+            height: 400
             anchors.centerIn: parent
             radius: Math.max(8, theme.radius)
             color: "#1E2028"
@@ -533,7 +690,7 @@ ApplicationWindow {
                     Label { text: "<b>[ D ]</b> : " + qsTr("Disconnect"); font.pixelSize: 13 }
                     Label { text: "<b>[ R ]</b> : " + qsTr("R - Refresh Status"); font.pixelSize: 13 }
                     Label { text: "<b>[ ? ]</b> : " + qsTr("? - Toggle Help"); font.pixelSize: 13 }
-                    Label { text: "<b>[ Q ]</b> : " + qsTr("Q - Quit"); font.pixelSize: 13 }
+                    Label { text: "<b>[ Q ]</b> : " + qsTr("Quit (Disable All Services)"); font.pixelSize: 13 }
                 }
 
                 Item { Layout.fillHeight: true }

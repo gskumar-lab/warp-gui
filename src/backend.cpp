@@ -2,6 +2,8 @@
 
 #include <QStandardPaths>
 #include <QRegularExpression>
+#include <QCoreApplication>
+#include <QFile>
 #include <QDebug>
 #include <unistd.h>
 
@@ -11,11 +13,23 @@ Backend::Backend(QObject *parent)
 
     m_isElevated = checkElevation();
 
+    QSettings settings("omarchy", "warpman");
+    m_minimizeToTray = settings.value("minimizeToTray", true).toBool();
+
     connect(&m_pollTimer, &QTimer::timeout, this, &Backend::refreshStatus);
     m_pollTimer.setInterval(3000);
     m_pollTimer.start();
 
     refreshStatus();
+}
+
+void Backend::setMinimizeToTray(bool value) {
+    if (m_minimizeToTray != value) {
+        m_minimizeToTray = value;
+        QSettings settings("omarchy", "warpman");
+        settings.setValue("minimizeToTray", m_minimizeToTray);
+        emit minimizeToTrayChanged();
+    }
 }
 
 bool Backend::checkElevation() {
@@ -79,6 +93,54 @@ void Backend::sendNotification(const QString &title, const QString &message) {
     QProcess::startDetached("notify-send", {"-i", "network-vpn", "-a", "Warpman", title, message});
 }
 
+QString Backend::suggestedInstallCommand() const {
+    if (QFile::exists("/etc/arch-release")) {
+        if (!QStandardPaths::findExecutable("yay").isEmpty()) {
+            return "yay -S cloudflare-warp-bin";
+        }
+        return "sudo pacman -S cloudflare-warp-bin";
+    } else if (QFile::exists("/etc/fedora-release")) {
+        return "sudo dnf install cloudflare-warp";
+    } else if (QFile::exists("/etc/debian_version")) {
+        return "sudo apt-get install cloudflare-warp";
+    }
+    return "yay -S cloudflare-warp-bin";
+}
+
+void Backend::installWarp() {
+    setBusy(true);
+    setMessage("Installing Cloudflare WARP client...");
+    m_installFailed = false;
+
+    if (QFile::exists("/etc/arch-release")) {
+        if (!QStandardPaths::findExecutable("yay").isEmpty()) {
+            QProcess::execute("yay", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
+        } else if (!QStandardPaths::findExecutable("paru").isEmpty()) {
+            QProcess::execute("paru", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
+        } else {
+            QProcess::execute("pkexec", {"pacman", "-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
+        }
+    } else if (QFile::exists("/etc/fedora-release")) {
+        QProcess::execute("pkexec", {"dnf", "install", "-y", "cloudflare-warp"});
+    } else {
+        QProcess::execute("pkexec", {"apt-get", "install", "-y", "cloudflare-warp"});
+    }
+
+    refreshStatus();
+    if (m_isInstalled) {
+        m_installFailed = false;
+        setMessage("Cloudflare WARP installed successfully.");
+        sendNotification("Cloudflare WARP", "Installation successful. Starting service...");
+        startService();
+    } else {
+        m_installFailed = true;
+        setMessage("Installation failed. Please run manual install command.");
+    }
+
+    setBusy(false);
+    emit installStatusChanged();
+}
+
 void Backend::updateModeDescription() {
     QString m = m_currentMode.toLower();
     if (m == "warp") {
@@ -106,13 +168,21 @@ void Backend::checkStartupState() {
         requestElevation();
     }
 
-    // 2. Check if service is started or not at app opening
+    // Requirement 1: Check if Cloudflare WARP is installed BEFORE service checkup
+    const QString warpCli = QStandardPaths::findExecutable("warp-cli");
+    m_isInstalled = !warpCli.isEmpty();
+    if (!m_isInstalled) {
+        emit installPromptRequested();
+        return; // Halt startup checks until installed
+    }
+
+    // Requirement 2: Check service status
     if (!m_isServiceActive) {
         emit servicePromptRequested();
         return;
     }
 
-    // 3. If service is active, check registration
+    // 3. Check registration
     checkRegistration();
 }
 
@@ -329,4 +399,26 @@ void Backend::registerWarp() {
         setMessage("Registration response: " + out);
     }
     setBusy(false);
+}
+
+void Backend::shutdownAndQuit() {
+    setBusy(true);
+    setMessage("Disabling all services and quitting...");
+
+    // Disconnect client
+    if (m_isInstalled) {
+        executeCommand("warp-cli", {"disconnect"});
+    }
+
+    // Stop and disable background service (all services must be disabled)
+    if (!QStandardPaths::findExecutable("pkexec").isEmpty()) {
+        QProcess::execute("pkexec", {"systemctl", "disable", "--now", "warp-svc"});
+    } else {
+        QProcess::execute("sudo", {"systemctl", "disable", "--now", "warp-svc"});
+    }
+
+    // Stop user desktop service if any
+    executeCommand("systemctl", {"--user", "stop", "warp-desktop-svc"});
+
+    QCoreApplication::quit();
 }
