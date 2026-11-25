@@ -374,7 +374,7 @@ ApplicationWindow {
 
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 12
+                spacing: 14
 
                 Button {
                     id: primaryToggleBtn
@@ -385,37 +385,65 @@ ApplicationWindow {
                                    : ((backend && backend.isTransitioning) ? "#FF9F0A"
                                    : ((theme && theme.accent) ? theme.accent : "#FFD60A"))
 
-                    contentItem: RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 10
-
-                        BusyIndicator {
-                            running: backend ? backend.isTransitioning : false
-                            visible: running
-                            Layout.preferredWidth: 22
-                            Layout.preferredHeight: 22
-                        }
-
-                        Text {
-                            text: backend ? backend.buttonText : qsTr("Connect")
-                            font.pixelSize: 18
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            color: (backend && backend.isConnected) ? "white"
-                                 : ((backend && backend.isTransitioning) ? "black"
-                                 : ((theme && theme.accentForeground) ? theme.accentForeground : "black"))
-                        }
+                    contentItem: Text {
+                        text: backend ? backend.buttonText : qsTr("Connect")
+                        font.pixelSize: 18
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: (backend && backend.isConnected) ? "white"
+                             : ((backend && backend.isTransitioning) ? "black"
+                             : ((theme && theme.accentForeground) ? theme.accentForeground : "black"))
                     }
 
                     onClicked: if (backend) backend.toggleWarp()
                 }
 
-                Text {
+                // Dynamic Status Display below the Button
+                ColumnLayout {
                     Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Space - Toggle Connection")
-                    font.pixelSize: 12
-                    color: "#7E8691"
+                    spacing: 5
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 8
+
+                        Rectangle {
+                            width: 10
+                            height: 10
+                            radius: 5
+                            color: (backend && backend.isConnected) ? "#34C759"
+                                 : ((backend && backend.isTransitioning) ? "#FFD60A"
+                                 : ((backend && backend.isServiceActive) ? "#8E8E93" : "#FF453A"))
+
+                            SequentialAnimation on opacity {
+                                running: backend ? backend.isTransitioning : false
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 1.0; to: 0.2; duration: 500; easing.type: Easing.InOutQuad }
+                                NumberAnimation { from: 0.2; to: 1.0; duration: 500; easing.type: Easing.InOutQuad }
+                            }
+                        }
+
+                        Text {
+                            text: (backend && backend.isConnecting) ? qsTr("Status: Connecting to Cloudflare WARP...")
+                                : ((backend && backend.isDisconnecting) ? qsTr("Status: Disconnecting from tunnel...")
+                                : ((backend && backend.isBusy) ? (backend.lastMessage.length > 0 ? qsTr("Status: ") + backend.lastMessage : qsTr("Status: Waiting..."))
+                                : ((backend && backend.isConnected) ? qsTr("Status: Connected (Tunnel Active)")
+                                : ((backend && backend.isServiceActive) ? qsTr("Status: Disconnected (Ready to connect)")
+                                : qsTr("Status: Service stopped")))))
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: (backend && backend.isConnected) ? "#34C759"
+                                 : ((backend && backend.isTransitioning) ? "#FFD60A" : "#B0B8C4")
+                        }
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Press Space or click button to toggle")
+                        font.pixelSize: 11
+                        color: "#6E7682"
+                    }
                 }
             }
         }
@@ -501,7 +529,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.1.0"
+                    text: "warpman v1.1.1"
                     font.pixelSize: 11
                     color: "#555D68"
                 }

@@ -1,3 +1,11 @@
+warpman (1.1.1-1) unstable; urgency=medium
+
+  * Simplify primary toggle button: show clean text ('Connect', 'Disconnect', or 'Waiting').
+  * Move detailed dynamic connection status and pulsing dot below the button.
+  * Update Backend::buttonText() to return concise 'Waiting' state during transitions.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Thu, 26 Nov 2026 00:00:00 +0530
+
 warpman (1.1.0-1) unstable; urgency=medium
 
   * Add intermediate state indicator and text to primary button ('Connecting...', 'Disconnecting...').

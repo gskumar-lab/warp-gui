@@ -22,6 +22,7 @@ private slots:
         QVERIFY(!backend.modeDescription().isEmpty());
         QVERIFY(!backend.connectionState().isEmpty());
         QVERIFY(!backend.buttonText().isEmpty());
+        QCOMPARE(backend.buttonText(), QString("Connect"));
         QCOMPARE(backend.isConnecting(), false);
         QCOMPARE(backend.isDisconnecting(), false);
     }

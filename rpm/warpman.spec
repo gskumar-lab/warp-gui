@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.1.0
+Version:        1.1.1
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,11 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Thu Nov 26 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.1-1
+- Simplify primary toggle button: show clean text ('Connect', 'Disconnect', or 'Waiting')
+- Move detailed dynamic connection status and pulsing dot below the button
+- Update Backend::buttonText() to return concise 'Waiting' state during transitions
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.0-1
 - Add intermediate state indicator and text to primary button ('Connecting...', 'Disconnecting...')
 - Add breathing pulse animation and descriptive subtitles to Connection Status Banner

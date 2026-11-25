@@ -398,14 +398,8 @@ QString Backend::suggestedInstallCommand() const {
 }
 
 QString Backend::buttonText() const {
-    if (m_connectionState == "connecting") {
-        return "Connecting...";
-    }
-    if (m_connectionState == "disconnecting") {
-        return "Disconnecting...";
-    }
-    if (m_isBusy && m_connectionState != "connected") {
-        return "Working...";
+    if (m_connectionState == "connecting" || m_connectionState == "disconnecting" || m_isBusy) {
+        return "Waiting";
     }
     if (m_isConnected) {
         return "Disconnect";
