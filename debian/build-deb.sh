@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Helper to build a Debian package (.deb) directly
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PKG_VER="1.0.0"
+ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
+if [ "$ARCH" = "x86_64" ]; then ARCH="amd64"; fi
+
+TARGET_DIR="$ROOT_DIR/build/debian/warpman_${PKG_VER}_${ARCH}"
+rm -rf "$TARGET_DIR"
+mkdir -p "$TARGET_DIR/DEBIAN"
+mkdir -p "$TARGET_DIR/usr/bin"
+mkdir -p "$TARGET_DIR/usr/share/applications"
+mkdir -p "$TARGET_DIR/usr/share/icons/hicolor/scalable/apps"
+
+# Ensure binary is built
+"$ROOT_DIR/bin/build"
+
+# Copy files
+install -m755 "$ROOT_DIR/build/warpman" "$TARGET_DIR/usr/bin/warpman"
+install -m644 "$ROOT_DIR/pkgbuild/warpman.desktop" "$TARGET_DIR/usr/share/applications/warpman.desktop"
+install -m644 "$ROOT_DIR/pkgbuild/warpman.svg" "$TARGET_DIR/usr/share/icons/hicolor/scalable/apps/warpman.svg"
+
+# Write control file
+cat <<EOF > "$TARGET_DIR/DEBIAN/control"
+Package: warpman
+Version: ${PKG_VER}
+Section: net
+Priority: optional
+Architecture: ${ARCH}
+Maintainer: SanthoshKumar G <gskumar25792@gmail.com>
+Depends: libc6, libqt6core6, libqt6gui6, libqt6quick6, libqt6quickcontrols2-6, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts
+Description: Desktop manager for Cloudflare WARP
+ A fast, keyboard-driven desktop manager for Cloudflare WARP on Linux.
+EOF
+
+dpkg-deb --build --root-owner-group "$TARGET_DIR" "$ROOT_DIR/build/warpman_${PKG_VER}_${ARCH}.deb"
+echo "Generated: $ROOT_DIR/build/warpman_${PKG_VER}_${ARCH}.deb"

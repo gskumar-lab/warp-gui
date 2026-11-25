@@ -1,0 +1,44 @@
+Name:           warpman
+Version:        1.0.0
+Release:        1%{?dist}
+Summary:        Desktop manager for Cloudflare WARP
+
+License:        MIT
+URL:            https://github.com/gskumar/warpman
+Source0:        %{name}-%{version}.tar.gz
+
+BuildRequires:  gcc-c++
+BuildRequires:  make
+BuildRequires:  qt6-qtbase-devel
+BuildRequires:  qt6-qtdeclarative-devel
+
+Requires:       qt6-qtbase
+Requires:       qt6-qtdeclarative
+Requires:       cloudflare-warp
+
+%description
+A fast, keyboard-driven desktop manager for Cloudflare WARP on Linux.
+Supports connecting, disconnecting, switching modes, and managing
+the background daemon.
+
+%prep
+%setup -q
+
+%build
+qmake6 %{name}.pro
+%make_build
+
+%install
+rm -rf $RPM_BUILD_ROOT
+install -Dm755 build/%{name} %{buildroot}%{_bindir}/%{name}
+install -Dm644 pkgbuild/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
+install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+
+%files
+%{_bindir}/%{name}
+%{_datadir}/applications/%{name}.desktop
+%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+
+%changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.0-1
+- Initial release for Fedora/RHEL

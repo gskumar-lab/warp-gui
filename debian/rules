@@ -1,0 +1,11 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+override_dh_auto_configure:
+	qmake6 warpman.pro PREFIX=/usr
+
+override_dh_auto_install:
+	install -Dm755 build/warpman debian/warpman/usr/bin/warpman
+	install -Dm644 pkgbuild/warpman.desktop debian/warpman/usr/share/applications/warpman.desktop
+	install -Dm644 pkgbuild/warpman.svg debian/warpman/usr/share/icons/hicolor/scalable/apps/warpman.svg

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FA8231"/>
+      <stop offset="100%" stop-color="#F76B1C"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#grad)"/>
+  <!-- Shield/Cloud symbol -->
+  <path d="M32 12 L46 18 C46 32 38 45 32 50 C26 45 18 32 18 18 Z" fill="#FFFFFF" fill-opacity="0.2"/>
+  <!-- Lightning bolt / WARP wave -->
+  <path d="M34 16 L22 34 L31 34 L28 48 L42 30 L33 30 Z" fill="#FFFFFF"/>
+</svg>

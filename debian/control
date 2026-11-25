@@ -1,0 +1,14 @@
+Source: warpman
+Section: net
+Priority: optional
+Maintainer: SanthoshKumar G <gskumar25792@gmail.com>
+Build-Depends: debhelper-compat (= 13), qt6-base-dev, qt6-declarative-dev, qmake6, g++
+Standards-Version: 4.6.2
+
+Package: warpman
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates
+Description: Desktop manager for Cloudflare WARP
+ A fast, keyboard-driven desktop manager for Cloudflare WARP on Linux.
+ Supports connecting, disconnecting, switching modes, and managing
+ the WARP daemon.

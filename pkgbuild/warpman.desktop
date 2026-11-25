@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Cloudflare WARP Manager
+Name[da]=Cloudflare WARP Styring
+Name[de]=Cloudflare WARP Manager
+Comment=Desktop manager for Cloudflare WARP
+Comment[da]=Styring af Cloudflare WARP
+Comment[de]=Desktop-Verwaltung für Cloudflare WARP
+Exec=warpman
+Icon=warpman
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=warpman
