@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.1.1
+Version:        1.1.2
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,11 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Thu Nov 26 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.2-1
+- Fix connection state transition flickering between 'Waiting' and 'Connect'
+- Add QElapsedTimer transition grace period to prevent daemon IPC handshake race condition
+- Accelerated 300ms polling during active tunnel negotiation and teardown
+
 * Thu Nov 26 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.1-1
 - Simplify primary toggle button: show clean text ('Connect', 'Disconnect', or 'Waiting')
 - Move detailed dynamic connection status and pulsing dot below the button

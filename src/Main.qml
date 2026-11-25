@@ -529,7 +529,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.1.1"
+                    text: "warpman v1.1.2"
                     font.pixelSize: 11
                     color: "#555D68"
                 }

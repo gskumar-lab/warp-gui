@@ -1,3 +1,11 @@
+warpman (1.1.2-1) unstable; urgency=medium
+
+  * Fix connection state transition flickering between 'Waiting' and 'Connect'.
+  * Add QElapsedTimer transition grace period to prevent daemon IPC handshake race condition.
+  * Accelerated 300ms polling during active tunnel negotiation and teardown.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Thu, 26 Nov 2026 00:05:00 +0530
+
 warpman (1.1.1-1) unstable; urgency=medium
 
   * Simplify primary toggle button: show clean text ('Connect', 'Disconnect', or 'Waiting').

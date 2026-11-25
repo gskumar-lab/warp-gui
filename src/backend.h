@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QProcess>
 #include <QSettings>
+#include <QElapsedTimer>
 
 class Backend : public QObject {
     Q_OBJECT
@@ -140,4 +141,5 @@ private:
     QStringList m_availableModes;
     QTimer m_pollTimer;
     QTimer m_sudoKeepAliveTimer;
+    QElapsedTimer m_transitionTimer;
 };

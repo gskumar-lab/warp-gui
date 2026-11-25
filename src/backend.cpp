@@ -556,27 +556,51 @@ void Backend::refreshStatus() {
         !statusOutput.contains("Disconnected", Qt::CaseInsensitive) &&
         !statusOutput.contains("Connecting", Qt::CaseInsensitive) &&
         !statusOutput.contains("Disconnecting", Qt::CaseInsensitive)) {
-        newlyConnected = true;
-        m_connectionState = "connected";
-        m_statusText = "Connected to Cloudflare WARP";
-        m_pollTimer.setInterval(3000);
+        
+        // If we recently requested disconnect, don't prematurely report connected
+        if (m_connectionState == "disconnecting" && m_transitionTimer.isValid() && m_transitionTimer.elapsed() < 8000) {
+            newlyConnected = false;
+            m_statusText = "Disconnecting...";
+            m_pollTimer.setInterval(300);
+        } else {
+            newlyConnected = true;
+            m_connectionState = "connected";
+            m_statusText = "Connected to Cloudflare WARP";
+            m_transitionTimer.invalidate();
+            m_pollTimer.setInterval(3000);
+        }
     } else if (statusOutput.contains("Connecting", Qt::CaseInsensitive)) {
         newlyConnected = false;
         m_connectionState = "connecting";
         m_statusText = "Connecting to Cloudflare WARP...";
-        m_pollTimer.setInterval(800);
+        m_pollTimer.setInterval(400);
     } else if (statusOutput.contains("Disconnecting", Qt::CaseInsensitive)) {
         newlyConnected = false;
         m_connectionState = "disconnecting";
         m_statusText = "Disconnecting...";
-        m_pollTimer.setInterval(800);
+        m_pollTimer.setInterval(400);
     } else {
         newlyConnected = false;
-        if (m_connectionState != "connecting" && m_connectionState != "disconnecting") {
+        if (m_connectionState == "connecting") {
+            // Give daemon up to 15s to complete handshake before declaring failure
+            if (m_transitionTimer.isValid() && m_transitionTimer.elapsed() < 15000) {
+                m_statusText = "Connecting to Cloudflare WARP...";
+                m_pollTimer.setInterval(400);
+            } else {
+                m_connectionState = "disconnected";
+                m_statusText = "Disconnected";
+                if (m_transitionTimer.isValid()) {
+                    setMessage("Connection attempt timed out.");
+                }
+                m_transitionTimer.invalidate();
+                m_pollTimer.setInterval(3000);
+            }
+        } else if (m_connectionState == "disconnecting") {
             m_connectionState = "disconnected";
             m_statusText = "Disconnected";
+            m_transitionTimer.invalidate();
             m_pollTimer.setInterval(3000);
-        } else if (!m_isBusy) {
+        } else {
             m_connectionState = "disconnected";
             m_statusText = "Disconnected";
             m_pollTimer.setInterval(3000);
@@ -658,8 +682,10 @@ void Backend::connectWarp() {
 
     setBusy(true);
     m_connectionState = "connecting";
+    m_transitionTimer.restart();
     m_statusText = "Connecting to Cloudflare WARP...";
     setMessage("Connecting to Cloudflare WARP...");
+    m_pollTimer.setInterval(300);
     emit statusChanged();
 
     if (!m_isServiceActive) {
@@ -667,10 +693,19 @@ void Backend::connectWarp() {
     }
 
     QProcess *proc = new QProcess(this);
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int, QProcess::ExitStatus) {
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int exitCode, QProcess::ExitStatus) {
+        QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
         proc->deleteLater();
         setBusy(false);
-        m_pollTimer.setInterval(600);
+        if (exitCode != 0 && !err.isEmpty()) {
+            setMessage("Connect error: " + err);
+            sendNotification("Cloudflare WARP", "Failed to connect: " + err, "critical", "dialog-error");
+            m_connectionState = "disconnected";
+            m_transitionTimer.invalidate();
+            m_pollTimer.setInterval(3000);
+        } else {
+            m_pollTimer.setInterval(300);
+        }
         refreshStatus();
     });
     proc->start("warp-cli", {"connect"});
@@ -685,15 +720,25 @@ void Backend::disconnectWarp() {
 
     setBusy(true);
     m_connectionState = "disconnecting";
+    m_transitionTimer.restart();
     m_statusText = "Disconnecting...";
     setMessage("Disconnecting...");
+    m_pollTimer.setInterval(300);
     emit statusChanged();
 
     QProcess *proc = new QProcess(this);
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int, QProcess::ExitStatus) {
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int exitCode, QProcess::ExitStatus) {
+        QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
         proc->deleteLater();
         setBusy(false);
-        m_pollTimer.setInterval(600);
+        if (exitCode != 0 && !err.isEmpty()) {
+            setMessage("Disconnect error: " + err);
+            m_connectionState = "connected";
+            m_transitionTimer.invalidate();
+            m_pollTimer.setInterval(3000);
+        } else {
+            m_pollTimer.setInterval(300);
+        }
         refreshStatus();
     });
     proc->start("warp-cli", {"disconnect"});
