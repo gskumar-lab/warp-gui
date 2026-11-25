@@ -1,3 +1,9 @@
+warpman (1.0.1-1) unstable; urgency=medium
+
+  * Bump version to 1.0.1.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 25 Nov 2026 20:05:00 +0530
+
 warpman (1.0.0-1) unstable; urgency=medium
 
   * Initial release for Debian/Ubuntu.

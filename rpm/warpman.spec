@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -40,5 +40,8 @@ install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalab
 %{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
 
 %changelog
+* Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.1-1
+- Bump version to 1.0.1
+
 * Wed Nov 25 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.0.0-1
 - Initial release for Fedora/RHEL
