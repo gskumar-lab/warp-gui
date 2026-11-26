@@ -70,6 +70,7 @@ public:
     void setHasShownTrayTip(bool value) { m_hasShownTrayTip = value; }
 
     Q_INVOKABLE void checkStartupState();
+    Q_INVOKABLE QString distroFamily() const;
     Q_INVOKABLE bool authenticateSudo(const QString &password);
     Q_INVOKABLE bool requestPolkitAuthorization();
     Q_INVOKABLE void dismissSudoGate();

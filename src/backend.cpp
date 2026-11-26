@@ -383,16 +383,76 @@ void Backend::sendNotification(const QString &title, const QString &message,
     QProcess::startDetached("notify-send", args);
 }
 
+QString Backend::distroFamily() const {
+    QFile file("/etc/os-release");
+    if (!file.exists()) {
+        file.setFileName("/usr/lib/os-release");
+    }
+    QString id;
+    QString idLike;
+    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QTextStream in(&file);
+        while (!in.atEnd()) {
+            QString line = in.readLine().trimmed();
+            if (line.startsWith("ID=")) {
+                id = line.mid(3).remove('"').remove('\'').toLower();
+            } else if (line.startsWith("ID_LIKE=")) {
+                idLike = line.mid(8).remove('"').remove('\'').toLower();
+            }
+        }
+        file.close();
+    }
+
+    if (id == "arch" || idLike.contains("arch") || QFile::exists("/etc/arch-release")) {
+        return "arch";
+    }
+    if (id == "fedora" || id == "rhel" || id == "centos" || id == "rocky" || id == "almalinux" ||
+        idLike.contains("fedora") || idLike.contains("rhel") ||
+        QFile::exists("/etc/fedora-release") || QFile::exists("/etc/redhat-release")) {
+        return "fedora";
+    }
+    if (id == "debian" || id == "ubuntu" || id == "linuxmint" || id == "pop" || id == "elementary" ||
+        id == "zorin" || id == "kali" || idLike.contains("debian") || idLike.contains("ubuntu") ||
+        QFile::exists("/etc/debian_version")) {
+        return "debian";
+    }
+    if (id.contains("suse") || idLike.contains("suse") || QFile::exists("/etc/SuSE-release")) {
+        return "suse";
+    }
+
+    // Binary executables fallback
+    if (!QStandardPaths::findExecutable("pacman").isEmpty()) {
+        return "arch";
+    }
+    if (!QStandardPaths::findExecutable("dnf").isEmpty()) {
+        return "fedora";
+    }
+    if (!QStandardPaths::findExecutable("apt-get").isEmpty()) {
+        return "debian";
+    }
+    if (!QStandardPaths::findExecutable("zypper").isEmpty()) {
+        return "suse";
+    }
+
+    return "arch";
+}
+
 QString Backend::suggestedInstallCommand() const {
-    if (QFile::exists("/etc/arch-release")) {
+    QString family = distroFamily();
+    if (family == "arch") {
         if (!QStandardPaths::findExecutable("yay").isEmpty()) {
             return "yay -S cloudflare-warp-bin";
         }
+        if (!QStandardPaths::findExecutable("paru").isEmpty()) {
+            return "paru -S cloudflare-warp-bin";
+        }
         return "sudo pacman -S cloudflare-warp-bin";
-    } else if (QFile::exists("/etc/fedora-release")) {
+    } else if (family == "fedora") {
         return "sudo dnf install cloudflare-warp";
-    } else if (QFile::exists("/etc/debian_version")) {
+    } else if (family == "debian") {
         return "sudo apt-get install cloudflare-warp";
+    } else if (family == "suse") {
+        return "sudo zypper install cloudflare-warp";
     }
     return "yay -S cloudflare-warp-bin";
 }
@@ -412,7 +472,8 @@ void Backend::installWarp() {
     setMessage("Installing Cloudflare WARP client...");
     m_installFailed = false;
 
-    if (QFile::exists("/etc/arch-release")) {
+    QString family = distroFamily();
+    if (family == "arch") {
         if (!QStandardPaths::findExecutable("yay").isEmpty()) {
             QProcess::execute("yay", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
         } else if (!QStandardPaths::findExecutable("paru").isEmpty()) {
@@ -420,10 +481,22 @@ void Backend::installWarp() {
         } else {
             runPrivileged("pacman", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
         }
-    } else if (QFile::exists("/etc/fedora-release")) {
+    } else if (family == "fedora") {
         runPrivileged("dnf", {"install", "-y", "cloudflare-warp"});
-    } else {
+    } else if (family == "debian") {
         runPrivileged("apt-get", {"install", "-y", "cloudflare-warp"});
+    } else if (family == "suse") {
+        runPrivileged("zypper", {"--non-interactive", "install", "cloudflare-warp"});
+    } else {
+        if (!QStandardPaths::findExecutable("dnf").isEmpty()) {
+            runPrivileged("dnf", {"install", "-y", "cloudflare-warp"});
+        } else if (!QStandardPaths::findExecutable("apt-get").isEmpty()) {
+            runPrivileged("apt-get", {"install", "-y", "cloudflare-warp"});
+        } else if (!QStandardPaths::findExecutable("zypper").isEmpty()) {
+            runPrivileged("zypper", {"--non-interactive", "install", "cloudflare-warp"});
+        } else {
+            runPrivileged("pacman", {"-S", "--noconfirm", "--needed", "cloudflare-warp-bin"});
+        }
     }
 
     refreshStatus();

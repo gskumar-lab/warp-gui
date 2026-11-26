@@ -13,6 +13,7 @@ mkdir -p "$TARGET_DIR/DEBIAN"
 mkdir -p "$TARGET_DIR/usr/bin"
 mkdir -p "$TARGET_DIR/usr/share/applications"
 mkdir -p "$TARGET_DIR/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "$TARGET_DIR/usr/share/polkit-1/rules.d"
 
 # Ensure binary is built
 "$ROOT_DIR/bin/build"
@@ -21,6 +22,7 @@ mkdir -p "$TARGET_DIR/usr/share/icons/hicolor/scalable/apps"
 install -m755 "$ROOT_DIR/build/warpman" "$TARGET_DIR/usr/bin/warpman"
 install -m644 "$ROOT_DIR/pkgbuild/warpman.desktop" "$TARGET_DIR/usr/share/applications/warpman.desktop"
 install -m644 "$ROOT_DIR/pkgbuild/warpman.svg" "$TARGET_DIR/usr/share/icons/hicolor/scalable/apps/warpman.svg"
+install -m644 "$ROOT_DIR/pkgbuild/10-warpman.rules" "$TARGET_DIR/usr/share/polkit-1/rules.d/10-warpman.rules"
 
 # Write control file
 cat <<EOF > "$TARGET_DIR/DEBIAN/control"

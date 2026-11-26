@@ -36,6 +36,9 @@ private slots:
 
     void testInstallCommandAndTray() {
         Backend backend;
+        QString family = backend.distroFamily();
+        QVERIFY(!family.isEmpty());
+        QVERIFY(family == "arch" || family == "fedora" || family == "debian" || family == "suse");
         QVERIFY(backend.suggestedInstallCommand().contains("cloudflare-warp"));
         QVERIFY(backend.minimizeToTray() == true || backend.minimizeToTray() == false);
         backend.setMinimizeToTray(true);
