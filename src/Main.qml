@@ -3,19 +3,20 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import Qt.labs.platform as Platform
+import "Style.js" as Style
 
 ApplicationWindow {
     id: window
-    width: 780
-    height: 680
-    minimumWidth: 680
-    minimumHeight: 580
+    width: Style.dp(820)
+    height: Style.dp(700)
+    minimumWidth: Style.dp(700)
+    minimumHeight: Style.dp(580)
     visible: true
     title: qsTr("Cloudflare WARP Manager")
-    color: "#111215"
+    color: theme ? theme.darkerBackground : "#0c0c10"
 
-    Material.theme: Material.Dark
-    Material.accent: (theme && theme.accent) ? theme.accent : "#FFD60A"
+    Material.theme: (theme && theme.isDark) ? Material.Dark : Material.Light
+    Material.accent: theme ? theme.accent : "#FFD60A"
     Material.roundedScale: (theme && theme.radius !== undefined) ? theme.radius : 0
 
     // Startup Checks
@@ -94,7 +95,7 @@ ApplicationWindow {
         }
     }
 
-    // Connect Backend Signals to Interactive Modals
+    // Connect Backend Signals to Interactive Modals & Toasts
     Connections {
         target: backend
         function onSudoGateRequested() {
@@ -116,137 +117,232 @@ ApplicationWindow {
         function onRegistrationPromptRequested() {
             registrationDialog.visible = true
         }
+        function onNotificationRequested(title, message) {
+            toast.show(title + ": " + message)
+        }
     }
 
-    // Keyboard Shortcuts
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.toggleWarp() }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: handleUiClose() }
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: helpOverlay.visible = !helpOverlay.visible }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.refreshStatus() }
-    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.connectWarp() }
-    Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: if (backend) backend.disconnectWarp() }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { 
-        if (helpOverlay.visible) helpOverlay.visible = false;
-        if (sudoGateDialog.visible) backend.dismissSudoGate();
-        if (serviceDialog.visible) serviceDialog.visible = false;
-        if (registrationDialog.visible) registrationDialog.visible = false;
-        if (installDialog.visible && backend && backend.isInstalled) installDialog.visible = false;
-    } }
+    // Guard keyboard shortcuts when typing in input fields or inside modal dialogs
+    property bool textInputFocused: {
+        var item = window.activeFocusItem
+        return item instanceof TextInput || item instanceof TextEdit
+    }
+    property bool shortcutBlocked: textInputFocused || helpOverlay.overlayVisible || sudoGateDialog.visible || installDialog.visible || serviceDialog.visible || registrationDialog.visible
 
+    // Keyboard Shortcuts
+    Shortcut {
+        sequence: "Space"
+        context: Qt.ApplicationShortcut
+        enabled: !window.shortcutBlocked
+        onActivated: if (backend) backend.toggleWarp()
+    }
+
+    Shortcut {
+        sequence: "Q"
+        context: Qt.ApplicationShortcut
+        enabled: !window.shortcutBlocked
+        onActivated: handleUiClose()
+    }
+
+    Shortcut {
+        sequence: "?"
+        context: Qt.ApplicationShortcut
+        enabled: !window.textInputFocused
+        onActivated: helpOverlay.overlayVisible = !helpOverlay.overlayVisible
+    }
+
+    Shortcut {
+        sequence: "R"
+        context: Qt.ApplicationShortcut
+        enabled: !window.shortcutBlocked
+        onActivated: {
+            if (backend) {
+                backend.refreshStatus()
+                toast.show(qsTr("Status refreshed"))
+            }
+        }
+    }
+
+    Shortcut {
+        sequence: "C"
+        context: Qt.ApplicationShortcut
+        enabled: !window.shortcutBlocked
+        onActivated: if (backend) backend.connectWarp()
+    }
+
+    Shortcut {
+        sequence: "D"
+        context: Qt.ApplicationShortcut
+        enabled: !window.shortcutBlocked
+        onActivated: if (backend) backend.disconnectWarp()
+    }
+
+    // Universal Font Scaling Shortcuts (Ctrl + / Ctrl - / Ctrl 0)
+    Shortcut {
+        sequence: "Ctrl++"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (theme) theme.increaseFont()
+            toast.show(qsTr("UI Text Size: %1%").arg(theme ? theme.fontScalePercent : 100))
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+="
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (theme) theme.increaseFont()
+            toast.show(qsTr("UI Text Size: %1%").arg(theme ? theme.fontScalePercent : 100))
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+-"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (theme) theme.decreaseFont()
+            toast.show(qsTr("UI Text Size: %1%").arg(theme ? theme.fontScalePercent : 100))
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+0"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (theme) theme.resetFont()
+            toast.show(qsTr("UI Text Size reset: 100%"))
+        }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (helpOverlay.overlayVisible) helpOverlay.overlayVisible = false;
+            if (sudoGateDialog.visible) backend.dismissSudoGate();
+            if (serviceDialog.visible) serviceDialog.visible = false;
+            if (registrationDialog.visible) registrationDialog.visible = false;
+            if (installDialog.visible && backend && backend.isInstalled) installDialog.visible = false;
+        }
+    }
+
+    // ── Main UI Layout ────────────────────────────────────────────────────────
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 24
-        spacing: 16
+        anchors.margins: Style.padBase()
+        spacing: Style.padMD()
 
-        // Top Navigation & Settings
-        RowLayout {
+        // ── Top Navigation / Header Bar ───────────────────────────────────────
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 12
+            height: Style.dp(56)
+            radius: Math.min(6, (theme ? theme.radius : 0))
+            color: theme ? theme.darkBackground : "#121218"
+            border.color: theme ? theme.border : "#45475a"
+            border.width: 1
 
-            Text {
-                text: "⚡ " + qsTr("Cloudflare WARP Manager")
-                font.pixelSize: 22
-                font.bold: true
-                color: "#FFFFFF"
-                Layout.fillWidth: true
-            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Style.padBase()
+                anchors.rightMargin: Style.padBase()
+                spacing: Style.padMD()
 
-            // Minimize to Tray Checkbox
-            CheckBox {
-                id: trayCheckBox
-                text: qsTr("Minimize to Tray")
-                checked: backend ? backend.minimizeToTray : true
-                font.pixelSize: 12
-                onToggled: if (backend) backend.minimizeToTray = checked
-            }
+                Text {
+                    text: "⚡ " + qsTr("Cloudflare WARP Manager")
+                    font.pixelSize: Style.fs(18)
+                    font.bold: true
+                    color: theme ? theme.foreground : "#cdd6f4"
+                    Layout.fillWidth: true
+                }
 
-            // Elevated Permissions Badge / Action
-            Rectangle {
-                Layout.preferredHeight: 32
-                Layout.preferredWidth: elevationRow.implicitWidth + 16
-                radius: Math.max(4, (theme ? theme.radius : 0))
-                color: (backend && backend.isElevated) ? "#143020" : "#382210"
-                border.color: (backend && backend.isElevated) ? "#34C759" : "#FF9F0A"
-                border.width: 1
+                // Minimize to Tray Checkbox
+                CheckBox {
+                    id: trayCheckBox
+                    text: qsTr("Minimize to Tray")
+                    checked: backend ? backend.minimizeToTray : true
+                    font.pixelSize: Style.fs(12)
+                    Material.accent: theme ? theme.accent : "#FFD60A"
+                    onToggled: if (backend) backend.minimizeToTray = checked
+                }
 
+                // Elevated Permissions Badge / Action
                 RowLayout {
-                    id: elevationRow
-                    anchors.centerIn: parent
-                    spacing: 6
+                    spacing: Style.padXS()
 
-                    Text {
-                        text: (backend && backend.isElevated) ? "🛡️ Elevated" : "⚠️ Unprivileged"
-                        font.pixelSize: 12
-                        font.bold: true
-                        color: (backend && backend.isElevated) ? "#34C759" : "#FF9F0A"
+                    Chip {
+                        text: (backend && backend.isElevated) ? "🛡️ " + qsTr("Elevated") : "⚠️ " + qsTr("Unprivileged")
+                        active: backend ? backend.isElevated : false
                     }
 
-                    Button {
+                    FlatButton {
                         visible: !(backend && backend.isElevated)
-                        text: "Authorize"
-                        flat: true
-                        font.pixelSize: 11
-                        Layout.preferredHeight: 22
+                        text: qsTr("Authorize")
+                        font.pixelSize: Style.fs(12)
+                        implicitHeight: Style.dp(28)
                         onClicked: {
                             sudoGateDialog.visible = true
                             sudoPasswordField.forceActiveFocus()
                         }
                     }
                 }
-            }
 
-            Button {
-                text: "↻ R"
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("R - Refresh Status")
-                onClicked: if (backend) backend.refreshStatus()
-            }
+                FlatButton {
+                    text: "↻ R"
+                    implicitHeight: Style.dp(32)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("R - Refresh Status")
+                    onClicked: {
+                        if (backend) {
+                            backend.refreshStatus()
+                            toast.show(qsTr("Status refreshed"))
+                        }
+                    }
+                }
 
-            Button {
-                text: "? Help"
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("? - Toggle Help")
-                onClicked: helpOverlay.visible = !helpOverlay.visible
+                FlatButton {
+                    text: "? Help"
+                    implicitHeight: Style.dp(32)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("? - Toggle Help Cheat Sheet")
+                    onClicked: helpOverlay.overlayVisible = !helpOverlay.overlayVisible
+                }
             }
         }
 
-        // Connection Status Banner
+        // ── Connection Status Hero Card ───────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            height: 74
-            radius: Math.max(6, (theme ? theme.radius : 0))
-            color: "#181A22"
-            border.color: (backend && backend.isConnected) ? "#34C759"
-                        : ((backend && backend.isTransitioning) ? "#FFD60A"
-                        : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A"))
+            implicitHeight: Style.dp(84)
+            radius: Math.min(8, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: (backend && backend.isConnected) ? (theme ? theme.green : "#a6e3a1")
+                        : ((backend && backend.isTransitioning) ? (theme ? theme.yellow : "#f9e2af")
+                        : ((backend && backend.isServiceActive) ? (theme ? theme.accent : "#FFD60A") : (theme ? theme.red : "#f38ba8")))
             border.width: 1
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                spacing: 16
+                anchors.leftMargin: Style.padLG()
+                anchors.rightMargin: Style.padLG()
+                spacing: Style.padBase()
 
+                // Animated breathing status indicator
                 Rectangle {
-                    width: 14
-                    height: 14
-                    radius: 7
-                    color: (backend && backend.isConnected) ? "#34C759"
-                         : ((backend && backend.isTransitioning) ? "#FFD60A"
-                         : ((backend && backend.isServiceActive) ? "#FF9F0A" : "#FF453A"))
+                    width: Style.dp(16)
+                    height: Style.dp(16)
+                    radius: Style.dp(8)
+                    color: (backend && backend.isConnected) ? (theme ? theme.green : "#a6e3a1")
+                         : ((backend && backend.isTransitioning) ? (theme ? theme.yellow : "#f9e2af")
+                         : ((backend && backend.isServiceActive) ? (theme ? theme.accent : "#FFD60A") : (theme ? theme.red : "#f38ba8")))
 
-                    // Subtle breathing pulse animation during connection transitions
                     SequentialAnimation on opacity {
                         running: backend ? backend.isTransitioning : false
                         loops: Animation.Infinite
-                        NumberAnimation { from: 1.0; to: 0.3; duration: 600; easing.type: Easing.InOutQuad }
-                        NumberAnimation { from: 0.3; to: 1.0; duration: 600; easing.type: Easing.InOutQuad }
+                        NumberAnimation { from: 1.0; to: 0.25; duration: 550; easing.type: Easing.InOutQuad }
+                        NumberAnimation { from: 0.25; to: 1.0; duration: 550; easing.type: Easing.InOutQuad }
                     }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: Style.padXXS()
 
                     Text {
                         text: (backend && backend.isConnecting) ? qsTr("Connecting...")
@@ -254,9 +350,9 @@ ApplicationWindow {
                             : ((backend && backend.isConnected) ? qsTr("Connected")
                             : ((backend && backend.isServiceActive) ? qsTr("Disconnected")
                             : qsTr("Service Stopped"))))
-                        font.pixelSize: 16
+                        font.pixelSize: Style.fs(17)
                         font.bold: true
-                        color: "#FFFFFF"
+                        color: theme ? theme.foreground : "#cdd6f4"
                     }
 
                     Text {
@@ -264,29 +360,16 @@ ApplicationWindow {
                             : ((backend && backend.isDisconnecting) ? qsTr("Restoring standard network routing...")
                             : ((backend && backend.isConnected) ? qsTr("Traffic is encrypted and routed via Cloudflare edge")
                             : (backend ? backend.statusText : "")))
-                        font.pixelSize: 12
-                        color: (backend && backend.isTransitioning) ? "#FFD60A" : "#9AA0A6"
+                        font.pixelSize: Style.fs(12)
+                        color: (backend && backend.isTransitioning) ? (theme ? theme.accent : "#FFD60A") : (theme ? theme.muted : "#6c7086")
+                        elide: Text.ElideRight
                     }
                 }
 
                 // Registration Status Chip
-                Rectangle {
-                    Layout.preferredHeight: 28
-                    Layout.preferredWidth: regStatusText.implicitWidth + 18
-                    radius: 14
-                    color: (backend && backend.isRegistered) ? "#16281E" : "#321616"
-                    border.color: (backend && backend.isRegistered) ? "#34C759" : "#FF453A"
-                    border.width: 1
-
-                    Text {
-                        id: regStatusText
-                        anchors.centerIn: parent
-                        text: (backend && backend.isRegistered) ? "✓ Registered" : "! Missing Registration"
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: (backend && backend.isRegistered) ? "#34C759" : "#FF453A"
-                    }
-
+                Chip {
+                    text: (backend && backend.isRegistered) ? "✓ " + qsTr("Registered") : "! " + qsTr("Missing Registration")
+                    active: backend ? backend.isRegistered : false
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: !(backend && backend.isRegistered) ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -300,121 +383,124 @@ ApplicationWindow {
             }
         }
 
-        // Dedicated Current Mode Status Card
+        // ── Current Mode Details Card ─────────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 88
-            radius: Math.max(6, (theme ? theme.radius : 0))
-            color: "#161820"
-            border.color: "#282C37"
+            implicitHeight: Style.dp(80)
+            radius: Math.min(6, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: theme ? theme.border : "#45475a"
             border.width: 1
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 14
-                spacing: 6
+                anchors.margins: Style.padMD()
+                spacing: Style.padXS()
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: Style.padSM()
 
                     Text {
                         text: "🌐 " + qsTr("Current Mode") + ":"
-                        font.pixelSize: 13
+                        font.pixelSize: Style.fs(13)
                         font.bold: true
-                        color: "#A0A8B5"
+                        color: theme ? theme.muted : "#6c7086"
                     }
 
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: currentModeBadgeText.implicitWidth + 18
-                        radius: 4
-                        color: (theme && theme.accent) ? theme.accent : "#FFD60A"
-                        
-                        Text {
-                            id: currentModeBadgeText
-                            anchors.centerIn: parent
-                            text: (backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP"
-                            font.pixelSize: 12
-                            font.bold: true
-                            color: (theme && theme.accentForeground) ? theme.accentForeground : "black"
-                        }
+                    Chip {
+                        text: (backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP"
+                        active: true
                     }
 
                     Item { Layout.fillWidth: true }
 
                     Text {
-                        text: (backend && backend.isConnected) ? "🟢 Active Tunnel"
-                            : ((backend && backend.isConnecting) ? "🟡 Connecting Tunnel..."
-                            : ((backend && backend.isDisconnecting) ? "⚪ Disconnecting..."
-                            : ((backend && backend.isServiceActive) ? "⚪ Standby" : "🔴 Service Offline")))
-                        font.pixelSize: 12
+                        text: (backend && backend.isConnected) ? "🟢 " + qsTr("Active Tunnel")
+                            : ((backend && backend.isConnecting) ? "🟡 " + qsTr("Connecting Tunnel...")
+                            : ((backend && backend.isDisconnecting) ? "⚪ " + qsTr("Disconnecting...")
+                            : ((backend && backend.isServiceActive) ? "⚪ " + qsTr("Standby") : "🔴 " + qsTr("Service Offline"))))
+                        font.pixelSize: Style.fs(12)
                         font.bold: true
-                        color: (backend && backend.isConnected) ? "#34C759"
-                             : ((backend && backend.isTransitioning) ? "#FFD60A" : "#808892")
+                        color: (backend && backend.isConnected) ? (theme ? theme.green : "#a6e3a1")
+                             : ((backend && backend.isTransitioning) ? (theme ? theme.yellow : "#f9e2af") : (theme ? theme.muted : "#6c7086"))
                     }
                 }
 
                 Text {
                     Layout.fillWidth: true
                     text: backend ? backend.modeDescription : ""
-                    font.pixelSize: 12
-                    color: "#B4BCC8"
+                    font.pixelSize: Style.fs(12)
+                    color: theme ? theme.foreground : "#cdd6f4"
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
-        // Primary Connection Action Area
+        // ── Primary Connection Action Area ────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: Math.max(8, (theme ? theme.radius : 0))
-            color: "#181A22"
+            radius: Math.min(8, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: theme ? theme.border : "#45475a"
+            border.width: 1
 
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 14
+                spacing: Style.padMD()
 
+                // Large Accent Action Button
                 Button {
                     id: primaryToggleBtn
-                    Layout.preferredWidth: 280
-                    Layout.preferredHeight: 64
-                    highlighted: true
-                    Material.accent: (backend && backend.isConnected) ? "#FF453A"
-                                   : ((backend && backend.isTransitioning) ? "#FF9F0A"
-                                   : ((theme && theme.accent) ? theme.accent : "#FFD60A"))
+                    implicitWidth: Style.dp(300)
+                    implicitHeight: Style.dp(64)
+
+                    property bool danger: (backend && backend.isConnected)
 
                     contentItem: Text {
                         text: backend ? backend.buttonText : qsTr("Connect")
-                        font.pixelSize: 18
+                        font.pixelSize: Style.fs(20)
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
-                        color: (backend && backend.isConnected) ? "white"
-                             : ((backend && backend.isTransitioning) ? "black"
-                             : ((theme && theme.accentForeground) ? theme.accentForeground : "black"))
+                        color: primaryToggleBtn.danger ? "#ffffff"
+                             : ((backend && backend.isTransitioning) ? "#000000" : (theme ? theme.accentForeground : "#000000"))
+                    }
+
+                    background: Rectangle {
+                        radius: Math.min(6, (theme ? theme.radius : 0))
+                        color: primaryToggleBtn.danger ? (theme ? theme.red : "#f38ba8")
+                             : ((backend && backend.isTransitioning) ? (theme ? theme.yellow : "#f9e2af") : (theme ? theme.accent : "#FFD60A"))
+                        opacity: primaryToggleBtn.enabled ? (primaryToggleBtn.pressed ? 0.78 : primaryToggleBtn.hovered ? 0.90 : 1.0) : 0.40
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: 100 }
+                        }
+                        Behavior on color {
+                            ColorAnimation { duration: 150 }
+                        }
                     }
 
                     onClicked: if (backend) backend.toggleWarp()
                 }
 
-                // Dynamic Status Display below the Button
+                // Dynamic Status Display below Button
                 ColumnLayout {
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 5
+                    spacing: Style.padXS()
 
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        spacing: 8
+                        spacing: Style.padSM()
 
                         Rectangle {
-                            width: 10
-                            height: 10
-                            radius: 5
-                            color: (backend && backend.isConnected) ? "#34C759"
-                                 : ((backend && backend.isTransitioning) ? "#FFD60A"
-                                 : ((backend && backend.isServiceActive) ? "#8E8E93" : "#FF453A"))
+                            width: Style.dp(10)
+                            height: Style.dp(10)
+                            radius: Style.dp(5)
+                            color: (backend && backend.isConnected) ? (theme ? theme.green : "#a6e3a1")
+                                 : ((backend && backend.isTransitioning) ? (theme ? theme.yellow : "#f9e2af")
+                                 : ((backend && backend.isServiceActive) ? (theme ? theme.muted : "#6c7086") : (theme ? theme.red : "#f38ba8")))
 
                             SequentialAnimation on opacity {
                                 running: backend ? backend.isTransitioning : false
@@ -431,70 +517,75 @@ ApplicationWindow {
                                 : ((backend && backend.isConnected) ? qsTr("Status: Connected (Tunnel Active)")
                                 : ((backend && backend.isServiceActive) ? qsTr("Status: Disconnected (Ready to connect)")
                                 : qsTr("Status: Service stopped")))))
-                            font.pixelSize: 13
+                            font.pixelSize: Style.fs(13)
                             font.weight: Font.Medium
-                            color: (backend && backend.isConnected) ? "#34C759"
-                                 : ((backend && backend.isTransitioning) ? "#FFD60A" : "#B0B8C4")
+                            color: (backend && backend.isConnected) ? (theme ? theme.green : "#a6e3a1")
+                                 : ((backend && backend.isTransitioning) ? (theme ? theme.yellow : "#f9e2af") : (theme ? theme.muted : "#6c7086"))
                         }
                     }
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: qsTr("Press Space or click button to toggle")
-                        font.pixelSize: 11
-                        color: "#6E7682"
+                        font.pixelSize: Style.fs(11)
+                        color: theme ? theme.muted : "#6c7086"
                     }
                 }
             }
         }
 
-        // Mode Switching Selector
+        // ── Mode Switching Selector ───────────────────────────────────────────
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: Style.padXS()
 
             Text {
                 text: qsTr("Change Mode")
-                font.pixelSize: 13
+                font.pixelSize: Style.fs(13)
                 font.bold: true
-                color: "#FFFFFF"
+                color: theme ? theme.foreground : "#cdd6f4"
             }
 
             Flow {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: Style.padSM()
 
                 Repeater {
                     model: backend ? backend.availableModes : []
 
-                    Button {
-                        text: modelData
-                        flat: (backend ? backend.currentMode : "") !== modelData
-                        highlighted: (backend ? backend.currentMode : "") === modelData
-                        onClicked: if (backend) backend.setMode(modelData)
+                    ChoiceButton {
+                        text: modelData.toUpperCase()
+                        active: (backend ? backend.currentMode : "") === modelData
+                        onClicked: {
+                            if (backend) {
+                                backend.setMode(modelData)
+                                toast.show(qsTr("Mode set to: %1").arg(modelData.toUpperCase()))
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Management Controls
+        // ── Management Controls ───────────────────────────────────────────────
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: Style.padSM()
 
-            Button {
+            FlatButton {
                 text: qsTr("Start Service")
                 enabled: !(backend && backend.isServiceActive)
                 onClicked: if (backend) backend.startService()
             }
 
-            Button {
+            FlatButton {
                 text: qsTr("Stop Service")
-                enabled: (backend && backend.isServiceActive)
+                danger: true
+                enabled: (backend && (backend.isServiceActive || backend.isTaskbarActive))
                 onClicked: if (backend) backend.stopService()
             }
 
-            Button {
+            FlatButton {
                 text: qsTr("Register Client")
                 onClicked: if (backend) backend.registerWarp()
             }
@@ -503,48 +594,65 @@ ApplicationWindow {
 
             BusyIndicator {
                 running: backend ? backend.isBusy : false
-                implicitWidth: 30
-                implicitHeight: 30
+                implicitWidth: Style.dp(28)
+                implicitHeight: Style.dp(28)
+                Material.accent: theme ? theme.accent : "#FFD60A"
             }
         }
 
-        // Bottom Info Bar
+        // ── Bottom Info Bar ───────────────────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            height: 30
-            radius: 4
-            color: "#0D0E12"
+            height: Style.dp(34)
+            radius: Math.min(4, (theme ? theme.radius : 0))
+            color: theme ? theme.darkBackground : "#121218"
+            border.color: theme ? theme.border : "#45475a"
+            border.width: 1
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                anchors.leftMargin: Style.padMD()
+                anchors.rightMargin: Style.padMD()
 
                 Text {
                     Layout.fillWidth: true
-                    text: (backend && backend.lastMessage.length > 0) ? backend.lastMessage : "Ready"
-                    font.pixelSize: 11
-                    color: "#A0A8B0"
+                    text: (backend && backend.lastMessage.length > 0) ? backend.lastMessage : qsTr("Ready")
+                    font.pixelSize: Style.fs(11)
+                    color: theme ? theme.muted : "#6c7086"
                     elide: Text.ElideRight
                 }
 
                 Text {
-                    text: "warpman v1.1.2"
-                    font.pixelSize: 11
-                    color: "#555D68"
+                    text: "warpman v1.1.3"
+                    font.pixelSize: Style.fs(11)
+                    color: theme ? theme.muted : "#6c7086"
                 }
             }
         }
     }
 
-    // Modal Dialog 0: Sudo Gate Authorization on App Opening
+    // ── In-App Slide-Up Notification Toast ────────────────────────────────────
+    NotificationBanner {
+        id: toast
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+    }
+
+    // ── Keyboard Shortcuts Cheat Sheet Modal Overlay ─────────────────────────
+    HelpOverlay {
+        id: helpOverlay
+        anchors.fill: parent
+        onDismissed: helpOverlay.overlayVisible = false
+    }
+
+    // ── Modal Dialog: Sudo Elevation Gate ─────────────────────────────────────
     Rectangle {
         id: sudoGateDialog
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.85)
-        visible: backend ? backend.sudoGateActive : false
+        color: Qt.rgba(0, 0, 0, 0.75)
+        visible: false
 
-        // Click outside the modal card to dismiss and continue unprivileged
         MouseArea {
             anchors.fill: parent
             onClicked: {
@@ -554,55 +662,36 @@ ApplicationWindow {
         }
 
         Rectangle {
-            width: 520
-            height: 350
+            width: Math.min(Style.dp(500), parent.width - Style.dp(40))
+            height: sudoGateCol.implicitHeight + Style.dp(48)
             anchors.centerIn: parent
-            radius: Math.max(8, (theme ? theme.radius : 0))
-            color: "#1E2028"
-            border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
+            radius: Math.min(8, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: theme ? theme.border : "#45475a"
             border.width: 1
 
-            // Prevent clicks inside modal from triggering background dismissal
-            MouseArea {
-                anchors.fill: parent
-            }
+            MouseArea { anchors.fill: parent; onClicked: {} }
 
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 24
-                spacing: 12
+                id: sudoGateCol
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: Style.padXL()
+                spacing: Style.padBase()
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
-
                     Text {
-                        text: "🔒 " + qsTr("Administrative Authorization")
-                        font.pixelSize: 18
+                        text: "🔒 " + qsTr("Administrative Authorization Required")
+                        font.pixelSize: Style.fs(16)
                         font.bold: true
-                        color: "#FFFFFF"
+                        color: theme ? theme.foreground : "#cdd6f4"
                         Layout.fillWidth: true
                     }
-
-                    Rectangle {
-                        Layout.preferredHeight: 22
-                        Layout.preferredWidth: 74
-                        radius: 4
-                        color: "#303440"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "Elevation"
-                            font.pixelSize: 10
-                            color: "#A0A8B5"
-                        }
-                    }
-
-                    Button {
+                    ToolButton {
                         text: "✕"
-                        flat: true
-                        font.pixelSize: 14
-                        Layout.preferredHeight: 24
-                        Layout.preferredWidth: 24
+                        Material.theme: (theme && theme.isDark) ? Material.Dark : Material.Light
                         onClicked: {
                             sudoGateDialog.visible = false
                             if (backend) backend.dismissSudoGate()
@@ -613,24 +702,24 @@ ApplicationWindow {
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Warpman requires authorization to manage the warp-svc daemon. Use the System Dialog (Polkit) for one-click setup, or enter your sudo password below:")
-                    font.pixelSize: 13
-                    color: "#C5CCD6"
+                    font.pixelSize: Style.fs(13)
+                    color: theme ? theme.foreground : "#cdd6f4"
                     wrapMode: Text.WordWrap
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: Style.padSM()
 
-                    TextField {
+                    Field {
                         id: sudoPasswordField
                         Layout.fillWidth: true
                         placeholderText: qsTr("Enter sudo password...")
                         echoMode: TextInput.Password
-                        font.pixelSize: 13
+                        font.pixelSize: Style.fs(13)
                         focus: true
                         onAccepted: {
-                            if (text.length > 0) {
+                            if (text.length > 0 && backend) {
                                 if (backend.authenticateSudo(text)) {
                                     sudoGateDialog.visible = false
                                 }
@@ -638,11 +727,11 @@ ApplicationWindow {
                         }
                     }
 
-                    Button {
+                    AccentButton {
                         text: qsTr("Authorize")
                         enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
                         onClicked: {
-                            if (backend.authenticateSudo(sudoPasswordField.text)) {
+                            if (backend && backend.authenticateSudo(sudoPasswordField.text)) {
                                 sudoGateDialog.visible = false
                             }
                         }
@@ -653,20 +742,17 @@ ApplicationWindow {
                     visible: backend ? backend.sudoAuthFailed : false
                     Layout.fillWidth: true
                     text: "❌ " + ((backend && backend.lastAuthError.length > 0) ? backend.lastAuthError : qsTr("Authentication failed. Please check password or use System Prompt."))
-                    font.pixelSize: 12
-                    color: "#FF453A"
+                    font.pixelSize: Style.fs(12)
+                    color: theme ? theme.red : "#f38ba8"
                     wrapMode: Text.WordWrap
                 }
 
-                Item { Layout.fillHeight: true }
-
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: Style.padSM()
 
-                    Button {
+                    FlatButton {
                         text: qsTr("Run Unprivileged")
-                        flat: true
                         onClicked: {
                             sudoPasswordField.text = ""
                             sudoGateDialog.visible = false
@@ -676,13 +762,11 @@ ApplicationWindow {
 
                     Item { Layout.fillWidth: true }
 
-                    Button {
+                    AccentButton {
                         text: "🛡️ " + qsTr("System Dialog (Polkit)")
-                        highlighted: true
-                        Material.accent: (theme && theme.accent) ? theme.accent : "#FFD60A"
                         onClicked: {
                             sudoPasswordField.text = ""
-                            if (backend.requestPolkitAuthorization()) {
+                            if (backend && backend.requestPolkitAuthorization()) {
                                 sudoGateDialog.visible = false
                             }
                         }
@@ -692,32 +776,35 @@ ApplicationWindow {
         }
     }
 
-    // Modal Dialog 1: Cloudflare WARP Not Installed (Highest Priority)
+    // ── Modal Dialog: WARP Not Installed ──────────────────────────────────────
     Rectangle {
         id: installDialog
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.8)
+        color: Qt.rgba(0, 0, 0, 0.75)
         visible: false
 
         Rectangle {
-            width: 520
-            height: (backend && backend.installFailed) ? 300 : 250
+            width: Math.min(Style.dp(520), parent.width - Style.dp(40))
+            height: installCol.implicitHeight + Style.dp(48)
             anchors.centerIn: parent
-            radius: Math.max(8, (theme ? theme.radius : 0))
-            color: "#1F212A"
-            border.color: (backend && backend.installFailed) ? "#FF453A" : ((theme && theme.accent) ? theme.accent : "#FFD60A")
+            radius: Math.min(8, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: (backend && backend.installFailed) ? (theme ? theme.red : "#f38ba8") : (theme ? theme.accent : "#FFD60A")
             border.width: 1
 
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 24
-                spacing: 14
+                id: installCol
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: Style.padXL()
+                spacing: Style.padBase()
 
                 Text {
                     text: (backend && backend.installFailed) ? "❌ " + qsTr("WARP Installation Failed") : "📦 " + qsTr("Cloudflare WARP Not Installed")
-                    font.pixelSize: 18
+                    font.pixelSize: Style.fs(18)
                     font.bold: true
-                    color: "#FFFFFF"
+                    color: theme ? theme.foreground : "#cdd6f4"
                 }
 
                 Text {
@@ -725,8 +812,8 @@ ApplicationWindow {
                     text: (backend && backend.installFailed)
                         ? qsTr("Automatic installation could not be completed. Please install Cloudflare WARP manually by running the command below in your terminal:")
                         : qsTr("Cloudflare WARP (warp-cli) is not installed on this machine. Cloudflare WARP is required for Warpman to function.")
-                    font.pixelSize: 13
-                    color: "#C5CCD6"
+                    font.pixelSize: Style.fs(13)
+                    color: theme ? theme.foreground : "#cdd6f4"
                     wrapMode: Text.WordWrap
                 }
 
@@ -734,41 +821,37 @@ ApplicationWindow {
                 Rectangle {
                     visible: backend ? backend.installFailed : false
                     Layout.fillWidth: true
-                    height: 40
-                    radius: 4
-                    color: "#101216"
-                    border.color: "#303440"
+                    height: Style.dp(40)
+                    radius: Math.min(4, (theme ? theme.radius : 0))
+                    color: theme ? theme.darkerBackground : "#0c0c10"
+                    border.color: theme ? theme.border : "#45475a"
                     border.width: 1
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 8
+                        anchors.margins: Style.padSM()
 
                         Text {
                             Layout.fillWidth: true
                             text: backend ? backend.suggestedInstallCommand : ""
                             font.family: "monospace"
-                            font.pixelSize: 12
-                            color: "#58A6FF"
+                            font.pixelSize: Style.fs(12)
+                            color: theme ? theme.accent : "#FFD60A"
                         }
                     }
                 }
 
-                Item { Layout.fillHeight: true }
-
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
-                    spacing: 12
+                    spacing: Style.padSM()
 
-                    Button {
+                    FlatButton {
                         text: qsTr("Close")
-                        flat: true
                         onClicked: handleUiClose()
                     }
 
-                    Button {
+                    AccentButton {
                         text: (backend && backend.installFailed) ? qsTr("Retry Install") : qsTr("Install Cloudflare WARP")
-                        highlighted: true
                         onClicked: if (backend) backend.installWarp()
                     }
                 }
@@ -776,7 +859,7 @@ ApplicationWindow {
         }
     }
 
-    // Modal Dialog 2: Service Not Running Prompt
+    // ── Modal Dialog: Service Not Running Prompt ──────────────────────────────
     Rectangle {
         id: serviceDialog
         anchors.fill: parent
@@ -784,49 +867,48 @@ ApplicationWindow {
         visible: false
 
         Rectangle {
-            width: 480
-            height: 240
+            width: Math.min(Style.dp(480), parent.width - Style.dp(40))
+            height: serviceCol.implicitHeight + Style.dp(48)
             anchors.centerIn: parent
-            radius: Math.max(8, (theme ? theme.radius : 0))
-            color: "#1F212A"
-            border.color: "#FF9F0A"
+            radius: Math.min(8, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: theme ? theme.accent : "#FFD60A"
             border.width: 1
 
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 24
-                spacing: 16
+                id: serviceCol
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: Style.padXL()
+                spacing: Style.padBase()
 
                 Text {
                     text: "⚙️ " + qsTr("WARP Service Not Running")
-                    font.pixelSize: 18
+                    font.pixelSize: Style.fs(18)
                     font.bold: true
-                    color: "#FFFFFF"
+                    color: theme ? theme.foreground : "#cdd6f4"
                 }
 
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("The Cloudflare WARP background service (warp-svc) is currently stopped. Would you like to start it now to enable VPN and status monitoring?")
-                    font.pixelSize: 13
-                    color: "#C5CCD6"
+                    font.pixelSize: Style.fs(13)
+                    color: theme ? theme.foreground : "#cdd6f4"
                     wrapMode: Text.WordWrap
                 }
 
-                Item { Layout.fillHeight: true }
-
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
-                    spacing: 12
+                    spacing: Style.padSM()
 
-                    Button {
+                    FlatButton {
                         text: qsTr("Later")
-                        flat: true
                         onClicked: serviceDialog.visible = false
                     }
 
-                    Button {
+                    AccentButton {
                         text: qsTr("Start Service")
-                        highlighted: true
                         onClicked: {
                             serviceDialog.visible = false
                             if (backend) backend.startService()
@@ -837,7 +919,7 @@ ApplicationWindow {
         }
     }
 
-    // Modal Dialog 3: Missing Registration Prompt
+    // ── Modal Dialog: Missing Registration Prompt ─────────────────────────────
     Rectangle {
         id: registrationDialog
         anchors.fill: parent
@@ -845,120 +927,53 @@ ApplicationWindow {
         visible: false
 
         Rectangle {
-            width: 480
-            height: 250
+            width: Math.min(Style.dp(480), parent.width - Style.dp(40))
+            height: regCol.implicitHeight + Style.dp(48)
             anchors.centerIn: parent
-            radius: Math.max(8, (theme ? theme.radius : 0))
-            color: "#1F212A"
-            border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
+            radius: Math.min(8, (theme ? theme.radius : 0))
+            color: theme ? theme.cardBackground : "#1e1e28"
+            border.color: theme ? theme.accent : "#FFD60A"
             border.width: 1
 
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 24
-                spacing: 16
+                id: regCol
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: Style.padXL()
+                spacing: Style.padBase()
 
                 Text {
                     text: "📝 " + qsTr("WARP Registration Required")
-                    font.pixelSize: 18
+                    font.pixelSize: Style.fs(18)
                     font.bold: true
-                    color: "#FFFFFF"
+                    color: theme ? theme.foreground : "#cdd6f4"
                 }
 
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Missing client registration detected (warp-cli registration show). Would you like to create a new registration now? (Terms of Service will be accepted automatically).")
-                    font.pixelSize: 13
-                    color: "#C5CCD6"
+                    font.pixelSize: Style.fs(13)
+                    color: theme ? theme.foreground : "#cdd6f4"
                     wrapMode: Text.WordWrap
                 }
 
-                Item { Layout.fillHeight: true }
-
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
-                    spacing: 12
+                    spacing: Style.padSM()
 
-                    Button {
+                    FlatButton {
                         text: qsTr("Later")
-                        flat: true
                         onClicked: registrationDialog.visible = false
                     }
 
-                    Button {
-                        text: qsTr("Create Registration (Y)")
-                        highlighted: true
+                    AccentButton {
+                        text: qsTr("Create Registration")
                         onClicked: {
                             registrationDialog.visible = false
                             if (backend) backend.registerWarp()
                         }
                     }
-                }
-            }
-        }
-    }
-
-    // Help Dialog Overlay
-    Rectangle {
-        id: helpOverlay
-        anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.75)
-        visible: false
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: helpOverlay.visible = false
-        }
-
-        Rectangle {
-            width: 460
-            height: 400
-            anchors.centerIn: parent
-            radius: Math.max(8, (theme ? theme.radius : 0))
-            color: "#1E2028"
-            border.color: (theme && theme.accent) ? theme.accent : "#FFD60A"
-            border.width: 1
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 24
-                spacing: 16
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: "⌨ " + qsTr("Keyboard Shortcuts")
-                        font.pixelSize: 18
-                        font.bold: true
-                        color: "#FFFFFF"
-                        Layout.fillWidth: true
-                    }
-                    Button {
-                        text: "✕"
-                        flat: true
-                        onClicked: helpOverlay.visible = false
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Label { text: "<b>[ Space ]</b> : " + qsTr("Space - Toggle Connection"); font.pixelSize: 13 }
-                    Label { text: "<b>[ C ]</b> : " + qsTr("Connect"); font.pixelSize: 13 }
-                    Label { text: "<b>[ D ]</b> : " + qsTr("Disconnect"); font.pixelSize: 13 }
-                    Label { text: "<b>[ R ]</b> : " + qsTr("R - Refresh Status"); font.pixelSize: 13 }
-                    Label { text: "<b>[ ? ]</b> : " + qsTr("? - Toggle Help"); font.pixelSize: 13 }
-                    Label { text: "<b>[ Q ]</b> : " + (backend && backend.minimizeToTray ? qsTr("Close Window (Keep in tray)") : qsTr("Quit (Disable All Services)")); font.pixelSize: 13 }
-                }
-
-                Item { Layout.fillHeight: true }
-
-                Button {
-                    Layout.alignment: Qt.AlignRight
-                    text: "Close"
-                    highlighted: true
-                    onClicked: helpOverlay.visible = false
                 }
             }
         }

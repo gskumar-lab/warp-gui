@@ -14,6 +14,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool isInstalled READ isInstalled NOTIFY statusChanged)
     Q_PROPERTY(bool isElevated READ isElevated NOTIFY elevationChanged)
     Q_PROPERTY(bool isServiceActive READ isServiceActive NOTIFY statusChanged)
+    Q_PROPERTY(bool isTaskbarActive READ isTaskbarActive NOTIFY statusChanged)
     Q_PROPERTY(bool isRegistered READ isRegistered NOTIFY registrationChanged)
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY statusChanged)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY statusChanged)
@@ -42,6 +43,7 @@ public:
     bool isInstalled() const { return m_isInstalled; }
     bool isElevated() const { return m_isElevated; }
     bool isServiceActive() const { return m_isServiceActive; }
+    bool isTaskbarActive() const { return m_isTaskbarActive; }
     bool isRegistered() const { return m_isRegistered; }
     bool isConnected() const { return m_isConnected; }
     QString connectionState() const { return m_connectionState; }
@@ -79,6 +81,7 @@ public:
     Q_INVOKABLE void disconnectWarp();
     Q_INVOKABLE void startService();
     Q_INVOKABLE void stopService();
+    Q_INVOKABLE void stopWarpTaskbar();
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void registerWarp();
     Q_INVOKABLE void shutdownAndQuit();
@@ -119,6 +122,7 @@ private:
     bool m_isInstalled = false;
     bool m_isElevated = false;
     bool m_isServiceActive = false;
+    bool m_isTaskbarActive = false;
     bool m_isRegistered = true;
     bool m_isConnected = false;
     bool m_isBusy = false;

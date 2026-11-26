@@ -519,6 +519,7 @@ void Backend::refreshStatus() {
 
     if (!m_isInstalled) {
         m_isServiceActive = false;
+        m_isTaskbarActive = false;
         m_isRegistered = false;
         m_isConnected = false;
         m_connectionState = "uninstalled";
@@ -535,6 +536,18 @@ void Backend::refreshStatus() {
     svcProc.waitForFinished(1500);
     bool previousActive = m_isServiceActive;
     m_isServiceActive = (svcProc.exitCode() == 0);
+
+    // Check warp-taskbar process or user service status
+    QProcess taskbarProc;
+    taskbarProc.start("pgrep", {"-x", "warp-taskbar"});
+    taskbarProc.waitForFinished(1000);
+    m_isTaskbarActive = (taskbarProc.exitCode() == 0);
+    if (!m_isTaskbarActive) {
+        QProcess taskbarSvcProc;
+        taskbarSvcProc.start("systemctl", {"--user", "is-active", "--quiet", "warp-taskbar"});
+        taskbarSvcProc.waitForFinished(1000);
+        m_isTaskbarActive = (taskbarSvcProc.exitCode() == 0);
+    }
 
     if (!m_isServiceActive) {
         m_isConnected = false;
@@ -654,15 +667,26 @@ void Backend::startService() {
     setBusy(false);
 }
 
+void Backend::stopWarpTaskbar() {
+    executeCommand("systemctl", {"--user", "stop", "warp-taskbar"});
+    executeCommand("pkill", {"-x", "warp-taskbar"});
+    executeCommand("pkill", {"-f", "/usr/lib/warp/lib/crashpad_handler"});
+}
+
 void Backend::stopService() {
     setBusy(true);
-    setMessage("Stopping warp-svc daemon...");
+    setMessage("Stopping WARP services and processes...");
     
     if (m_isConnected) {
         executeCommand("warp-cli", {"disconnect"});
     }
 
-    runPrivileged("systemctl", {"stop", "warp-svc"});
+    // Stop user desktop taskbar service and kill lingering processes
+    stopWarpTaskbar();
+
+    if (m_isServiceActive) {
+        runPrivileged("systemctl", {"stop", "warp-svc"});
+    }
 
     refreshStatus();
     setMessage("WARP service stopped.");
@@ -812,8 +836,9 @@ void Backend::shutdownAndQuit() {
         runPrivileged("systemctl", {"disable", "--now", "warp-svc"});
     }
 
-    // Stop user desktop service if any
-    executeCommand("systemctl", {"--user", "stop", "warp-desktop-svc"});
+    // Stop and disable user desktop taskbar service and kill lingering processes
+    executeCommand("systemctl", {"--user", "disable", "--now", "warp-taskbar"});
+    stopWarpTaskbar();
 
     stopSudoHold();
     QCoreApplication::quit();

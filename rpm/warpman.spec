@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.1.2
+Version:        1.1.3
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,11 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Thu Nov 26 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.3-1
+- Include warp-taskbar user service and process in service stopping and shutdown
+- Integrate turnkey Omarchy theming design system from ~/Work/theming
+- Add live palette synchronization, WCAG contrast, and universal font zooming
+
 * Thu Nov 26 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.2-1
 - Fix connection state transition flickering between 'Waiting' and 'Connect'
 - Add QElapsedTimer transition grace period to prevent daemon IPC handshake race condition

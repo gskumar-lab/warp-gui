@@ -1,3 +1,11 @@
+warpman (1.1.3-1) unstable; urgency=medium
+
+  * Include warp-taskbar user service and process in service stopping and shutdown.
+  * Integrate turnkey Omarchy theming design system from ~/Work/theming.
+  * Add live palette synchronization, WCAG contrast, and universal font zooming.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Thu, 26 Nov 2026 10:00:00 +0530
+
 warpman (1.1.2-1) unstable; urgency=medium
 
   * Fix connection state transition flickering between 'Waiting' and 'Connect'.

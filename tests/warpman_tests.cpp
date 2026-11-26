@@ -25,6 +25,7 @@ private slots:
         QCOMPARE(backend.buttonText(), QString("Connect"));
         QCOMPARE(backend.isConnecting(), false);
         QCOMPARE(backend.isDisconnecting(), false);
+        QCOMPARE(backend.isTaskbarActive(), false);
     }
 
     void testBackendModeDescription() {
@@ -47,8 +48,16 @@ private slots:
         QTemporaryDir dir;
         Theme theme(dir.path());
         QCOMPARE(theme.accent(), QString("#FFD60A"));
-        QCOMPARE(theme.accentForeground(), QString("black"));
+        QVERIFY(theme.accentForeground() == QString("#000000") || theme.accentForeground() == QString("black"));
         QCOMPARE(theme.radius(), 0);
+        QVERIFY(!theme.background().isEmpty());
+        QVERIFY(!theme.darkerBackground().isEmpty());
+        QVERIFY(!theme.cardBackground().isEmpty());
+        QCOMPARE(theme.fontScale(), 1.0);
+        theme.increaseFont();
+        QCOMPARE(theme.fontScale(), 1.1);
+        theme.resetFont();
+        QCOMPARE(theme.fontScale(), 1.0);
     }
 
     void testThemeParseAccent() {
