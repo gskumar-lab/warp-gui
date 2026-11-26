@@ -8,10 +8,10 @@ import "Style.js" as Style
 ApplicationWindow {
     id: win
 
-    width: Style.dp(860)
-    height: Style.dp(680)
-    minimumWidth: Style.dp(700)
-    minimumHeight: Style.dp(520)
+    width: 1060
+    height: 700
+    minimumWidth: 780
+    minimumHeight: 520
     visible: true
     title: qsTr("Cloudflare WARP Manager")
     color: theme.background
@@ -26,7 +26,7 @@ ApplicationWindow {
     // Dialog state
     readonly property bool dialogOpen: sudoGateDialog.visible || installDialog.visible
                                        || serviceDialog.visible || registrationDialog.visible
-                                       || helpOverlay.visible
+                                       || helpOverlay.visible || textSizePopup.visible
     readonly property bool typing: (win.activeFocusItem instanceof TextInput || win.activeFocusItem instanceof TextEdit)
                                    || dialogOpen
 
@@ -60,8 +60,7 @@ ApplicationWindow {
         handleUiClose()
     }
 
-    // Text size is a preference, not a zoom: the whole layout scales with it
-    // and the choice is remembered across launches (matching ledger-app).
+    // Text size preference ladder (identical to ledger-app)
     function textSizeLabel(percent) {
         if (percent <= 85)
             return qsTr("Small");
@@ -103,6 +102,11 @@ ApplicationWindow {
         if (backend && !backend.isServiceActive)
             return theme.red;
         return theme.muted;
+    }
+
+    function announceMode() {
+        if (backend && backend.currentMode)
+            toast.show(qsTr("Mode set to: %1").arg(backend.currentMode.toUpperCase()));
     }
 
     // System Tray Icon
@@ -184,7 +188,7 @@ ApplicationWindow {
         }
     }
 
-    // Keyboard Shortcuts
+    // Keyboard & Keypad Shortcuts (with full keypad + and - support)
     Shortcut {
         sequence: "Space"
         context: Qt.ApplicationShortcut
@@ -226,18 +230,19 @@ ApplicationWindow {
         enabled: !win.typing
         onActivated: if (backend) backend.disconnectWarp()
     }
+    // Zoom shortcuts covering keypad, main row, and standard keys
     Shortcut {
-        sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl++"]
+        sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl++", "Ctrl+Keypad +", "Ctrl+Plus"]
         context: Qt.ApplicationShortcut
         onActivated: win.zoomText(1)
     }
     Shortcut {
-        sequences: [StandardKey.ZoomOut, "Ctrl+-"]
+        sequences: [StandardKey.ZoomOut, "Ctrl+-", "Ctrl+Keypad -", "Ctrl+Minus"]
         context: Qt.ApplicationShortcut
         onActivated: win.zoomText(-1)
     }
     Shortcut {
-        sequence: "Ctrl+0"
+        sequences: ["Ctrl+0", "Ctrl+Keypad 0"]
         context: Qt.ApplicationShortcut
         onActivated: win.resetTextSize()
     }
@@ -246,6 +251,10 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: win.dialogOpen
         onActivated: {
+            if (textSizePopup.visible) {
+                textSizePopup.close()
+                return
+            }
             if (helpOverlay.visible) {
                 helpOverlay.visible = false
                 return
@@ -270,16 +279,16 @@ ApplicationWindow {
         }
     }
 
-    // Main Layout
+    // ── Main UI Layout (Mirroring ledger-app exact visual hierarchy) ────────
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // ── 1. Top Navigation & Header Bar (Pinned, ledger-app style) ──────
+        // ── 1. Top Header Bar (implicitHeight: Style.dp(80)) ───────────────
         Rectangle {
             id: headerBar
             Layout.fillWidth: true
-            implicitHeight: Style.dp(70)
+            implicitHeight: Style.dp(80)
             color: theme.background
 
             Rectangle {
@@ -291,31 +300,31 @@ ApplicationWindow {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Style.dp(24)
-                anchors.rightMargin: Style.dp(24)
-                spacing: Style.dp(16)
+                anchors.leftMargin: 24
+                anchors.rightMargin: 24
+                spacing: 20
 
-                // Title Area
+                // Brand Area
                 RowLayout {
-                    spacing: Style.dp(12)
+                    spacing: 12
 
                     Rectangle {
-                        width: Style.dp(12)
-                        height: Style.dp(12)
+                        width: 12
+                        height: 12
                         radius: Math.min(3, theme.radius)
                         color: theme.accent
                         Layout.alignment: Qt.AlignVCenter
                     }
 
                     ColumnLayout {
-                        spacing: Style.dp(2)
+                        spacing: 2
 
                         Text {
                             text: qsTr("WARPMAN")
                             color: theme.foreground
-                            font.pixelSize: Style.fs(18)
+                            font.pixelSize: Style.fs(19)
                             font.bold: true
-                            font.letterSpacing: 2.5
+                            font.letterSpacing: 3
                         }
                         Text {
                             text: qsTr("Cloudflare WARP Manager")
@@ -327,9 +336,275 @@ ApplicationWindow {
 
                 Item { Layout.fillWidth: true }
 
-                // Actions and Status
+                // Metrics Area (Mirroring ledger-app TO RECEIVE / TO PAY metrics)
                 RowLayout {
-                    spacing: Style.dp(12)
+                    spacing: 20
+                    Layout.alignment: Qt.AlignVCenter
+
+                    ColumnLayout {
+                        spacing: 1
+                        Text {
+                            text: qsTr("STATUS")
+                            color: theme.muted
+                            font.pixelSize: Style.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 0.8
+                        }
+                        RowLayout {
+                            spacing: 6
+                            Rectangle {
+                                width: 8
+                                height: 8
+                                radius: 4
+                                color: (backend && backend.isConnected) ? theme.green
+                                     : ((backend && backend.isTransitioning) ? theme.yellow
+                                     : ((backend && backend.isServiceActive) ? theme.accent : theme.red))
+                            }
+                            Text {
+                                text: (backend && backend.isConnecting) ? qsTr("CONNECTING")
+                                    : ((backend && backend.isDisconnecting) ? qsTr("DISCONNECTING")
+                                    : ((backend && backend.isConnected) ? qsTr("CONNECTED")
+                                    : ((backend && backend.isServiceActive) ? qsTr("DISCONNECTED") : qsTr("OFFLINE"))))
+                                color: (backend && backend.isConnected) ? theme.green
+                                     : ((backend && backend.isTransitioning) ? theme.yellow : theme.foreground)
+                                font.pixelSize: Style.fs(16)
+                                font.bold: true
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 1
+                        height: 28
+                        color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                    }
+
+                    ColumnLayout {
+                        spacing: 1
+                        Text {
+                            text: qsTr("MODE")
+                            color: theme.muted
+                            font.pixelSize: Style.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 0.8
+                        }
+                        Text {
+                            text: (backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP"
+                            color: theme.accent
+                            font.pixelSize: Style.fs(16)
+                            font.bold: true
+                        }
+                    }
+
+                    Rectangle {
+                        width: 1
+                        height: 28
+                        color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                    }
+
+                    // Privilege / Authorization Badge
+                    Rectangle {
+                        implicitWidth: privRow.implicitWidth + 20
+                        implicitHeight: Style.dp(30)
+                        radius: Math.min(4, theme.radius)
+                        color: privArea.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+                        border.width: 1
+                        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.14)
+
+                        RowLayout {
+                            id: privRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Rectangle {
+                                width: 7
+                                height: 7
+                                radius: 3.5
+                                color: (backend && backend.isElevated) ? theme.green : theme.yellow
+                            }
+                            Text {
+                                text: (backend && backend.isElevated) ? qsTr("Elevated") : qsTr("Unprivileged")
+                                color: theme.muted
+                                font.pixelSize: Style.fs(12)
+                            }
+                        }
+                        MouseArea {
+                            id: privArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: !(backend && backend.isElevated) ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (!(backend && backend.isElevated)) {
+                                    sudoGateDialog.visible = true
+                                    sudoPasswordField.forceActiveFocus()
+                                }
+                            }
+                        }
+                    }
+
+                    // ── In-UI Text Size ("Aa") Button & Popup Menu ─────────
+                    FlatButton {
+                        id: textSizeButton
+                        objectName: "textSizeButton"
+                        text: qsTr("Aa")
+                        active: textSizePopup.visible
+                        implicitHeight: Style.dp(32)
+                        onClicked: textSizePopup.open()
+
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("Change UI Text Size")
+
+                        Popup {
+                            id: textSizePopup
+                            parent: textSizeButton
+                            x: textSizeButton.width - width
+                            y: textSizeButton.height + 6
+                            width: Style.dp(236)
+                            padding: 6
+
+                            background: Rectangle {
+                                color: theme.panel
+                                radius: Math.min(6, theme.radius)
+                                border.width: 1
+                                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.16)
+                            }
+
+                            contentItem: ColumnLayout {
+                                spacing: 2
+
+                                Text {
+                                    text: qsTr("TEXT SIZE") + " · " + (settings ? settings.textSize : 100) + "%"
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(11)
+                                    font.bold: true
+                                    font.letterSpacing: 0.8
+                                    Layout.leftMargin: 8
+                                    Layout.topMargin: 4
+                                    Layout.bottomMargin: 4
+                                }
+
+                                Repeater {
+                                    model: settings ? settings.textSizes : [85, 100, 115, 130, 150]
+                                    delegate: FlatButton {
+                                        Layout.fillWidth: true
+                                        text: win.textSizeLabel(modelData) + " (" + modelData + "%)"
+                                        active: settings && settings.textSize === modelData
+                                        onClicked: {
+                                            if (settings) {
+                                                settings.textSize = modelData;
+                                                win.announceTextSize();
+                                            }
+                                            textSizePopup.close();
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    implicitHeight: 1
+                                    color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                                }
+
+                                FlatButton {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Reset (%1%)").arg(100)
+                                    onClicked: {
+                                        win.resetTextSize();
+                                        textSizePopup.close();
+                                    }
+                                }
+
+                                Text {
+                                    text: qsTr("Ctrl + / Ctrl − to change · Ctrl 0 to reset")
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(10)
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 8
+                                    Layout.topMargin: 4
+                                    Layout.bottomMargin: 2
+                                }
+                            }
+                        }
+                    }
+
+                    // Primary Connect / Disconnect Action Button
+                    AccentButton {
+                        text: (backend && backend.isConnected) ? qsTr("Disconnect") : qsTr("Connect")
+                        danger: (backend && backend.isConnected)
+                        enabled: !(backend && backend.isTransitioning)
+                        onClicked: if (backend) backend.toggleWarp()
+                    }
+                }
+            }
+        }
+
+        // ── 2. Mode Tabs & Secondary Bar (implicitHeight: Style.dp(52)) ────
+        Rectangle {
+            id: modeBar
+            Layout.fillWidth: true
+            implicitHeight: Style.dp(52)
+            color: theme.background
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 24
+                anchors.rightMargin: 24
+                spacing: 4
+
+                // Navigation Tabs (Mirroring ledger-app Filter Tabs)
+                Repeater {
+                    model: backend ? backend.availableModes : ["warp", "doh", "proxy"]
+
+                    delegate: Item {
+                        implicitWidth: modeTabText.implicitWidth + 26
+                        implicitHeight: Style.dp(52)
+
+                        Text {
+                            id: modeTabText
+                            anchors.centerIn: parent
+                            text: modelData.toUpperCase()
+                            color: (backend && backend.currentMode === modelData) ? theme.foreground : theme.muted
+                            font.pixelSize: Style.fs(13)
+                            font.bold: (backend && backend.currentMode === modelData)
+                            font.letterSpacing: 0.6
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 2
+                            color: theme.accent
+                            visible: (backend && backend.currentMode === modelData)
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (backend) {
+                                    backend.setMode(modelData)
+                                    win.announceMode()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                // Quick Tools on right of Mode Bar
+                RowLayout {
+                    spacing: 12
                     Layout.alignment: Qt.AlignVCenter
 
                     CheckBox {
@@ -338,34 +613,6 @@ ApplicationWindow {
                         checked: backend ? backend.minimizeToTray : true
                         font.pixelSize: Style.fs(12)
                         onToggled: if (backend) backend.minimizeToTray = checked
-                    }
-
-                    Chip {
-                        Layout.alignment: Qt.AlignVCenter
-                        label: (backend && backend.isElevated) ? qsTr("ELEVATED") : qsTr("UNPRIVILEGED")
-                        tint: (backend && backend.isElevated) ? theme.green : theme.yellow
-                        interactive: !(backend && backend.isElevated)
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: !(backend && backend.isElevated)
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                sudoGateDialog.visible = true
-                                sudoPasswordField.forceActiveFocus()
-                            }
-                        }
-                    }
-
-                    FlatButton {
-                        Layout.alignment: Qt.AlignVCenter
-                        visible: !(backend && backend.isElevated)
-                        text: qsTr("Authorize")
-                        implicitHeight: Style.dp(30)
-                        font.pixelSize: Style.fs(12)
-                        onClicked: {
-                            sudoGateDialog.visible = true
-                            sudoPasswordField.forceActiveFocus()
-                        }
                     }
 
                     FlatButton {
@@ -396,313 +643,443 @@ ApplicationWindow {
             }
         }
 
-        // ── 2. Scrollable Body Area ───────────────────────────────────────
-        ScrollView {
-            id: mainScroll
+        // ── 3. Main Body Two-Pane Workspace (Mirroring ledger-app Layout) ──
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+            spacing: 0
 
-            ColumnLayout {
-                width: mainScroll.availableWidth
-                spacing: Style.dp(16)
+            // ── Left Main Workspace ─────────────────────────────────────────
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
 
-                Item { Layout.preferredHeight: Style.dp(4) }
-
-                // ── Hero Connection Status Surface ────────────────────────
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Style.dp(24)
-                    Layout.rightMargin: Style.dp(24)
-                    implicitHeight: heroRow.implicitHeight + Style.dp(32)
-                    radius: Math.min(6, theme.radius)
-                    color: theme.panel
-                    border.width: 1
-                    border.color: (backend && backend.isConnected) ? Qt.rgba(theme.green.r, theme.green.g, theme.green.b, 0.40)
-                                : ((backend && backend.isTransitioning) ? Qt.rgba(theme.yellow.r, theme.yellow.g, theme.yellow.b, 0.40)
-                                : ((backend && backend.isServiceActive) ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
-                                : Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.40)))
-
-                    RowLayout {
-                        id: heroRow
-                        anchors.fill: parent
-                        anchors.leftMargin: Style.dp(20)
-                        anchors.rightMargin: Style.dp(20)
-                        spacing: Style.dp(16)
-
-                        // Status dot with breathing animation
-                        Rectangle {
-                            Layout.alignment: Qt.AlignVCenter
-                            width: Style.dp(14)
-                            height: Style.dp(14)
-                            radius: Style.dp(7)
-                            color: (backend && backend.isConnected) ? theme.green
-                                 : ((backend && backend.isTransitioning) ? theme.yellow
-                                 : ((backend && backend.isServiceActive) ? theme.accent : theme.red))
-
-                            SequentialAnimation on opacity {
-                                running: backend ? backend.isTransitioning : false
-                                loops: Animation.Infinite
-                                NumberAnimation { from: 1.0; to: 0.25; duration: 550; easing.type: Easing.InOutQuad }
-                                NumberAnimation { from: 0.25; to: 1.0; duration: 550; easing.type: Easing.InOutQuad }
-                            }
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
-                            spacing: Style.dp(2)
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: (backend && backend.isConnecting) ? qsTr("Connecting...")
-                                    : ((backend && backend.isDisconnecting) ? qsTr("Disconnecting...")
-                                    : ((backend && backend.isConnected) ? qsTr("Connected")
-                                    : ((backend && backend.isServiceActive) ? qsTr("Disconnected")
-                                    : qsTr("Service Stopped"))))
-                                font.pixelSize: Style.fs(18)
-                                font.bold: true
-                                color: theme.foreground
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: (backend && backend.isConnecting) ? qsTr("Negotiating secure cryptographic tunnel with Cloudflare...")
-                                    : ((backend && backend.isDisconnecting) ? qsTr("Restoring standard network routing...")
-                                    : ((backend && backend.isConnected) ? qsTr("Traffic is encrypted and routed via Cloudflare edge")
-                                    : (backend ? backend.statusText : "")))
-                                font.pixelSize: Style.fs(12)
-                                color: (backend && backend.isTransitioning) ? theme.accent : theme.muted
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        // Registration Status Chip
-                        Chip {
-                            Layout.alignment: Qt.AlignVCenter
-                            label: (backend && backend.isRegistered) ? qsTr("REGISTERED") : qsTr("NOT REGISTERED")
-                            tint: (backend && backend.isRegistered) ? theme.green : theme.red
-                            interactive: !(backend && backend.isRegistered)
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: !(backend && backend.isRegistered) ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
-                                    if (backend && !backend.isRegistered)
-                                        registrationDialog.visible = true
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ── Primary Action Area ───────────────────────────────────
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Style.dp(24)
-                    Layout.rightMargin: Style.dp(24)
-                    implicitHeight: actionCol.implicitHeight + Style.dp(40)
-                    radius: Math.min(6, theme.radius)
-                    color: theme.panel
-                    border.width: 1
-                    border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+                ScrollView {
+                    id: leftScroll
+                    anchors.fill: parent
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
                     ColumnLayout {
-                        id: actionCol
-                        anchors.centerIn: parent
-                        spacing: Style.dp(12)
+                        x: 24
+                        y: 20
+                        width: leftScroll.availableWidth - 48
+                        spacing: 20
 
-                        Button {
-                            id: mainActionBtn
-                            Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: Math.min(Style.dp(300), parent.width - Style.dp(40))
-                            implicitHeight: Style.dp(52)
-
-                            property bool danger: (backend && backend.isConnected)
-
-                            HoverHandler {
-                                cursorShape: mainActionBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            }
-
-                            contentItem: Text {
-                                text: (backend && backend.isConnecting) ? qsTr("Connecting...")
-                                    : ((backend && backend.isDisconnecting) ? qsTr("Disconnecting...")
-                                    : (backend ? backend.buttonText : qsTr("Connect")))
-                                font.pixelSize: Style.fs(18)
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                color: mainActionBtn.danger ? "#ffffff"
-                                     : ((backend && backend.isTransitioning) ? "#000000" : theme.accentForeground)
-                            }
-
-                            background: Rectangle {
-                                radius: Math.min(4, theme.radius)
-                                color: mainActionBtn.danger ? theme.red
-                                     : ((backend && backend.isTransitioning) ? theme.yellow : theme.accent)
-                                opacity: mainActionBtn.enabled ? (mainActionBtn.pressed ? 0.78 : mainActionBtn.hovered ? 0.90 : 1.0) : 0.40
-                                border.width: mainActionBtn.visualFocus ? 2 : 0
-                                border.color: theme.foreground
-                            }
-
-                            onClicked: if (backend) backend.toggleWarp()
-                        }
-
-                        ColumnLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            spacing: Style.dp(3)
+                        // Status Overview Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: heroRow.implicitHeight + Style.dp(32)
+                            radius: Math.min(6, theme.radius)
+                            color: theme.panel
+                            border.width: 1
+                            border.color: (backend && backend.isConnected) ? Qt.rgba(theme.green.r, theme.green.g, theme.green.b, 0.35)
+                                        : ((backend && backend.isTransitioning) ? Qt.rgba(theme.yellow.r, theme.yellow.g, theme.yellow.b, 0.35)
+                                        : ((backend && backend.isServiceActive) ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                                        : Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.35)))
 
                             RowLayout {
-                                Layout.alignment: Qt.AlignHCenter
-                                spacing: Style.dp(8)
+                                id: heroRow
+                                anchors.fill: parent
+                                anchors.leftMargin: 20
+                                anchors.rightMargin: 20
+                                spacing: 16
 
                                 Rectangle {
-                                    width: Style.dp(8)
-                                    height: Style.dp(8)
-                                    radius: Style.dp(4)
+                                    Layout.alignment: Qt.AlignVCenter
+                                    width: Style.dp(14)
+                                    height: Style.dp(14)
+                                    radius: Style.dp(7)
                                     color: (backend && backend.isConnected) ? theme.green
                                          : ((backend && backend.isTransitioning) ? theme.yellow
-                                         : ((backend && backend.isServiceActive) ? theme.muted : theme.red))
+                                         : ((backend && backend.isServiceActive) ? theme.accent : theme.red))
+
+                                    SequentialAnimation on opacity {
+                                        running: backend ? backend.isTransitioning : false
+                                        loops: Animation.Infinite
+                                        NumberAnimation { from: 1.0; to: 0.25; duration: 550; easing.type: Easing.InOutQuad }
+                                        NumberAnimation { from: 0.25; to: 1.0; duration: 550; easing.type: Easing.InOutQuad }
+                                    }
                                 }
 
-                                Text {
-                                    text: (backend && backend.isConnecting) ? qsTr("Status: Connecting to Cloudflare WARP...")
-                                        : ((backend && backend.isDisconnecting) ? qsTr("Status: Disconnecting from tunnel...")
-                                        : ((backend && backend.isBusy) ? (backend.lastMessage.length > 0 ? qsTr("Status: ") + backend.lastMessage : qsTr("Status: Processing..."))
-                                        : ((backend && backend.isConnected) ? qsTr("Status: Connected (Tunnel Active)")
-                                        : ((backend && backend.isServiceActive) ? qsTr("Status: Disconnected (Ready)")
-                                        : qsTr("Status: Service stopped")))))
-                                    font.pixelSize: Style.fs(12)
-                                    color: (backend && backend.isConnected) ? theme.green
-                                         : ((backend && backend.isTransitioning) ? theme.yellow : theme.muted)
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignVCenter
+                                    spacing: 3
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: (backend && backend.isConnecting) ? qsTr("Connecting to Cloudflare edge...")
+                                            : ((backend && backend.isDisconnecting) ? qsTr("Disconnecting tunnel...")
+                                            : ((backend && backend.isConnected) ? qsTr("Tunnel Connected & Encrypted")
+                                            : ((backend && backend.isServiceActive) ? qsTr("Disconnected (Ready)")
+                                            : qsTr("Service Offline"))))
+                                        font.pixelSize: Style.fs(18)
+                                        font.bold: true
+                                        color: theme.foreground
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: (backend && backend.isConnecting) ? qsTr("Negotiating cryptographic keys with Cloudflare...")
+                                            : ((backend && backend.isDisconnecting) ? qsTr("Restoring direct network routing...")
+                                            : ((backend && backend.isConnected) ? qsTr("All traffic is securely encapsulated and protected by WARP.")
+                                            : (backend ? backend.statusText : "")))
+                                        font.pixelSize: Style.fs(12)
+                                        color: (backend && backend.isTransitioning) ? theme.accent : theme.muted
+                                        wrapMode: Text.WordWrap
+                                    }
                                 }
-                            }
 
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: qsTr("Press Space or click button to toggle")
-                                font.pixelSize: Style.fs(11)
-                                color: theme.muted
-                            }
-                        }
-                    }
-                }
-
-                // ── Mode Switcher Card ────────────────────────────────────
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Style.dp(24)
-                    Layout.rightMargin: Style.dp(24)
-                    implicitHeight: modeCol.implicitHeight + Style.dp(28)
-                    radius: Math.min(6, theme.radius)
-                    color: theme.panel
-                    border.width: 1
-                    border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
-
-                    ColumnLayout {
-                        id: modeCol
-                        anchors.fill: parent
-                        anchors.margins: Style.dp(16)
-                        spacing: Style.dp(12)
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Style.dp(10)
-
-                            Text {
-                                text: qsTr("Mode:")
-                                font.pixelSize: Style.fs(13)
-                                font.bold: true
-                                color: theme.muted
-                            }
-
-                            Chip {
-                                label: (backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP"
-                                tint: theme.accent
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            Text {
-                                text: (backend && backend.isConnected) ? ("● " + qsTr("Active"))
-                                    : ((backend && backend.isConnecting) ? ("● " + qsTr("Connecting..."))
-                                    : ((backend && backend.isServiceActive) ? ("○ " + qsTr("Standby")) : ("○ " + qsTr("Offline"))))
-                                font.pixelSize: Style.fs(12)
-                                color: (backend && backend.isConnected) ? theme.green
-                                     : ((backend && backend.isTransitioning) ? theme.yellow : theme.muted)
-                            }
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: backend ? backend.modeDescription : ""
-                            font.pixelSize: Style.fs(12)
-                            color: theme.foreground
-                            wrapMode: Text.WordWrap
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: Style.dp(8)
-
-                            Repeater {
-                                model: backend ? backend.availableModes : []
-
-                                ChoiceButton {
-                                    text: modelData.toUpperCase()
-                                    active: (backend ? backend.currentMode : "") === modelData
-                                    onClicked: {
-                                        if (backend) {
-                                            backend.setMode(modelData)
-                                            toast.show(qsTr("Mode set to: %1").arg(modelData.toUpperCase()))
+                                Chip {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    label: (backend && backend.isRegistered) ? qsTr("REGISTERED") : qsTr("NOT REGISTERED")
+                                    tint: (backend && backend.isRegistered) ? theme.green : theme.red
+                                    interactive: !(backend && backend.isRegistered)
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: !(backend && backend.isRegistered) ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: {
+                                            if (backend && !backend.isRegistered)
+                                                registrationDialog.visible = true
                                         }
                                     }
                                 }
                             }
                         }
+
+                        // Central Action Hero Area
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: actionCol.implicitHeight + Style.dp(40)
+                            radius: Math.min(6, theme.radius)
+                            color: theme.panel
+                            border.width: 1
+                            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+
+                            ColumnLayout {
+                                id: actionCol
+                                anchors.centerIn: parent
+                                spacing: 14
+
+                                Button {
+                                    id: mainActionBtn
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: Math.min(Style.dp(340), parent.width - 40)
+                                    implicitHeight: Style.dp(56)
+
+                                    property bool danger: (backend && backend.isConnected)
+
+                                    HoverHandler {
+                                        cursorShape: mainActionBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    }
+
+                                    contentItem: Text {
+                                        text: (backend && backend.isConnecting) ? qsTr("Connecting...")
+                                            : ((backend && backend.isDisconnecting) ? qsTr("Disconnecting...")
+                                            : (backend ? backend.buttonText : qsTr("Connect")))
+                                        font.pixelSize: Style.fs(18)
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: mainActionBtn.danger ? "#ffffff"
+                                             : ((backend && backend.isTransitioning) ? "#000000" : theme.accentForeground)
+                                    }
+
+                                    background: Rectangle {
+                                        radius: Math.min(4, theme.radius)
+                                        color: mainActionBtn.danger ? theme.red
+                                             : ((backend && backend.isTransitioning) ? theme.yellow : theme.accent)
+                                        opacity: mainActionBtn.enabled ? (mainActionBtn.pressed ? 0.78 : mainActionBtn.hovered ? 0.90 : 1.0) : 0.40
+                                        border.width: mainActionBtn.visualFocus ? 2 : 0
+                                        border.color: theme.foreground
+                                    }
+
+                                    onClicked: if (backend) backend.toggleWarp()
+                                }
+
+                                ColumnLayout {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    spacing: 4
+
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: 8
+
+                                        Rectangle {
+                                            width: Style.dp(8)
+                                            height: Style.dp(8)
+                                            radius: Style.dp(4)
+                                            color: (backend && backend.isConnected) ? theme.green
+                                                 : ((backend && backend.isTransitioning) ? theme.yellow
+                                                 : ((backend && backend.isServiceActive) ? theme.muted : theme.red))
+                                        }
+
+                                        Text {
+                                            text: (backend && backend.isConnecting) ? qsTr("Status: Connecting to Cloudflare WARP...")
+                                                : ((backend && backend.isDisconnecting) ? qsTr("Status: Disconnecting from tunnel...")
+                                                : ((backend && backend.isBusy) ? (backend.lastMessage.length > 0 ? qsTr("Status: ") + backend.lastMessage : qsTr("Status: Processing..."))
+                                                : ((backend && backend.isConnected) ? qsTr("Status: Connected (Tunnel Active)")
+                                                : ((backend && backend.isServiceActive) ? qsTr("Status: Disconnected (Ready)")
+                                                : qsTr("Status: Service stopped")))))
+                                            font.pixelSize: Style.fs(12)
+                                            color: (backend && backend.isConnected) ? theme.green
+                                                 : ((backend && backend.isTransitioning) ? theme.yellow : theme.muted)
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: qsTr("Press Space or click button to toggle")
+                                        font.pixelSize: Style.fs(11)
+                                        color: theme.muted
+                                    }
+                                }
+                            }
+                        }
+
+                        // Mode Description Surface
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: modeDescCol.implicitHeight + Style.dp(28)
+                            radius: Math.min(6, theme.radius)
+                            color: theme.panel
+                            border.width: 1
+                            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+
+                            ColumnLayout {
+                                id: modeDescCol
+                                anchors.fill: parent
+                                anchors.margins: 18
+                                spacing: 8
+
+                                RowLayout {
+                                    spacing: 8
+                                    Text {
+                                        text: qsTr("CURRENT OPERATION")
+                                        color: theme.muted
+                                        font.pixelSize: Style.fs(11)
+                                        font.bold: true
+                                        font.letterSpacing: 0.8
+                                    }
+                                    Chip {
+                                        label: (backend && backend.currentMode) ? backend.currentMode.toUpperCase() : "WARP"
+                                        tint: theme.accent
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: backend ? backend.modeDescription : ""
+                                    font.pixelSize: Style.fs(13)
+                                    color: theme.foreground
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+
+                        Item { Layout.preferredHeight: Style.dp(12) }
                     }
                 }
+            }
 
-                // ── Daemon Service Management ─────────────────────────────
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Style.dp(24)
-                    Layout.rightMargin: Style.dp(24)
-                    spacing: Style.dp(10)
+            // ── Right Detail & Service Pane (Mirroring ledger-app DetailPane) ─
+            Rectangle {
+                id: servicePane
+                Layout.preferredWidth: Style.dp(360)
+                Layout.fillHeight: true
+                color: theme.darkerBackground
 
-                    FlatButton {
-                        text: qsTr("Start Service")
-                        enabled: !(backend && backend.isServiceActive)
-                        onClicked: if (backend) backend.startService()
-                    }
-
-                    FlatButton {
-                        text: qsTr("Stop Service")
-                        danger: true
-                        enabled: (backend && (backend.isServiceActive || backend.isTaskbarActive))
-                        onClicked: if (backend) backend.stopService()
-                    }
-
-                    FlatButton {
-                        text: qsTr("Register Client")
-                        onClicked: if (backend) backend.registerWarp()
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    BusyIndicator {
-                        running: backend ? backend.isBusy : false
-                        implicitWidth: Style.dp(26)
-                        implicitHeight: Style.dp(26)
-                    }
+                // 1px left separator border (identical to ledger-app DetailPane line 22)
+                Rectangle {
+                    width: 1
+                    height: parent.height
+                    color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
                 }
 
-                Item { Layout.preferredHeight: Style.dp(8) }
+                ScrollView {
+                    id: rightScroll
+                    anchors.fill: parent
+                    clip: true
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                    ColumnLayout {
+                        x: 24
+                        y: 24
+                        width: rightScroll.availableWidth - 48
+                        spacing: 20
+
+                        // Pane Header
+                        Text {
+                            text: qsTr("DAEMON & SERVICES")
+                            color: theme.muted
+                            font.pixelSize: Style.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 0.8
+                        }
+
+                        // Service Status Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: svcCardCol.implicitHeight + 24
+                            radius: Math.min(6, theme.radius)
+                            color: theme.panel
+                            border.width: 1
+                            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+
+                            ColumnLayout {
+                                id: svcCardCol
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("Service (warp-svc)")
+                                        color: theme.foreground
+                                        font.pixelSize: Style.fs(14)
+                                        font.bold: true
+                                        Layout.fillWidth: true
+                                    }
+                                    Chip {
+                                        label: (backend && backend.isServiceActive) ? qsTr("ACTIVE") : qsTr("STOPPED")
+                                        tint: (backend && backend.isServiceActive) ? theme.green : theme.red
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (backend && backend.isServiceActive)
+                                          ? qsTr("Background systemd daemon is running and monitoring network.")
+                                          : qsTr("Service is offline. Tunnel cannot be established.")
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(12)
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                RowLayout {
+                                    spacing: 8
+                                    FlatButton {
+                                        text: qsTr("Start Service")
+                                        enabled: !(backend && backend.isServiceActive)
+                                        onClicked: if (backend) backend.startService()
+                                    }
+                                    FlatButton {
+                                        text: qsTr("Stop Service")
+                                        danger: true
+                                        enabled: backend && (backend.isServiceActive || backend.isTaskbarActive)
+                                        onClicked: if (backend) backend.stopService()
+                                    }
+                                }
+                            }
+                        }
+
+                        // Taskbar Status Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: taskbarCol.implicitHeight + 24
+                            radius: Math.min(6, theme.radius)
+                            color: theme.panel
+                            border.width: 1
+                            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+
+                            ColumnLayout {
+                                id: taskbarCol
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("Taskbar Process")
+                                        color: theme.foreground
+                                        font.pixelSize: Style.fs(14)
+                                        font.bold: true
+                                        Layout.fillWidth: true
+                                    }
+                                    Chip {
+                                        label: (backend && backend.isTaskbarActive) ? qsTr("RUNNING") : qsTr("STOPPED")
+                                        tint: (backend && backend.isTaskbarActive) ? theme.yellow : theme.muted
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (backend && backend.isTaskbarActive)
+                                          ? qsTr("Desktop /usr/bin/warp-taskbar process is active.")
+                                          : qsTr("No background warp-taskbar process detected.")
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(12)
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                FlatButton {
+                                    visible: backend && backend.isTaskbarActive
+                                    text: qsTr("Stop Taskbar")
+                                    danger: true
+                                    onClicked: if (backend) backend.stopWarpTaskbar()
+                                }
+                            }
+                        }
+
+                        // Registration Status Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: regCardCol.implicitHeight + 24
+                            radius: Math.min(6, theme.radius)
+                            color: theme.panel
+                            border.width: 1
+                            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+
+                            ColumnLayout {
+                                id: regCardCol
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("Registration")
+                                        color: theme.foreground
+                                        font.pixelSize: Style.fs(14)
+                                        font.bold: true
+                                        Layout.fillWidth: true
+                                    }
+                                    Chip {
+                                        label: (backend && backend.isRegistered) ? qsTr("VALID") : qsTr("MISSING")
+                                        tint: (backend && backend.isRegistered) ? theme.green : theme.red
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (backend && backend.isRegistered)
+                                          ? qsTr("Client is registered and authenticated with Cloudflare.")
+                                          : qsTr("Device registration required to establish tunnels.")
+                                    color: theme.muted
+                                    font.pixelSize: Style.fs(12)
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                FlatButton {
+                                    text: qsTr("Register Client")
+                                    onClicked: if (backend) backend.registerWarp()
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillHeight: true }
+                    }
+                }
             }
         }
 
-        // ── 3. Bottom Status Bar (Pinned, ledger-app style) ────────────────
+        // ── 4. Bottom Status Bar (implicitHeight: Style.dp(36)) ────────────
         Rectangle {
             id: statusBar
             Layout.fillWidth: true
@@ -718,9 +1095,9 @@ ApplicationWindow {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Style.dp(24)
-                anchors.rightMargin: Style.dp(24)
-                spacing: Style.dp(12)
+                anchors.leftMargin: 24
+                anchors.rightMargin: 24
+                spacing: 12
 
                 Text {
                     id: statusNotice
@@ -759,15 +1136,15 @@ ApplicationWindow {
         }
     }
 
-    // ── Toast Banner ──────────────────────────────────────────────────────
+    // ── Floating Toast Banner ─────────────────────────────────────────────
     NotificationBanner {
         id: toast
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Style.dp(44)
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: Style.dp(24)
-        anchors.rightMargin: Style.dp(24)
+        anchors.leftMargin: 24
+        anchors.rightMargin: 24
     }
 
     // ── Help Overlay ──────────────────────────────────────────────────────
@@ -795,8 +1172,8 @@ ApplicationWindow {
 
         Rectangle {
             id: sudoGateCard
-            width: Math.min(Style.dp(520), parent.width - Style.dp(40))
-            height: Math.min(sudoGateCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
+            width: Math.min(Style.dp(520), parent.width - 40)
+            height: Math.min(sudoGateCol.implicitHeight + Style.dp(48), parent.height - 40)
             anchors.centerIn: parent
             radius: Math.min(8, theme.radius)
             color: theme.panel
@@ -816,7 +1193,7 @@ ApplicationWindow {
                 ColumnLayout {
                     id: sudoGateCol
                     width: sudoScroll.availableWidth
-                    spacing: Style.dp(16)
+                    spacing: 16
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -847,7 +1224,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: Style.dp(8)
+                        spacing: 8
 
                         property bool showPassword: false
 
@@ -896,7 +1273,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: Style.dp(8)
+                        spacing: 8
 
                         FlatButton {
                             text: qsTr("Run Unprivileged")
@@ -941,8 +1318,8 @@ ApplicationWindow {
 
         Rectangle {
             id: installCard
-            width: Math.min(Style.dp(520), parent.width - Style.dp(40))
-            height: Math.min(installCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
+            width: Math.min(Style.dp(520), parent.width - 40)
+            height: Math.min(installCol.implicitHeight + Style.dp(48), parent.height - 40)
             anchors.centerIn: parent
             radius: Math.min(8, theme.radius)
             color: theme.panel
@@ -962,7 +1339,7 @@ ApplicationWindow {
                 ColumnLayout {
                     id: installCol
                     width: installScroll.availableWidth
-                    spacing: Style.dp(16)
+                    spacing: 16
 
                     Text {
                         text: (backend && backend.installFailed) ? qsTr("Installation Failed") : qsTr("Cloudflare WARP Not Installed")
@@ -992,7 +1369,7 @@ ApplicationWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: Style.dp(8)
+                            anchors.margins: 8
 
                             Text {
                                 Layout.fillWidth: true
@@ -1006,7 +1383,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.alignment: Qt.AlignRight
-                        spacing: Style.dp(8)
+                        spacing: 8
 
                         FlatButton {
                             text: qsTr("Close")
@@ -1038,8 +1415,8 @@ ApplicationWindow {
 
         Rectangle {
             id: serviceCard
-            width: Math.min(Style.dp(480), parent.width - Style.dp(40))
-            height: Math.min(serviceCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
+            width: Math.min(Style.dp(480), parent.width - 40)
+            height: Math.min(serviceCol.implicitHeight + Style.dp(48), parent.height - 40)
             anchors.centerIn: parent
             radius: Math.min(8, theme.radius)
             color: theme.panel
@@ -1059,7 +1436,7 @@ ApplicationWindow {
                 ColumnLayout {
                     id: serviceCol
                     width: serviceScroll.availableWidth
-                    spacing: Style.dp(16)
+                    spacing: 16
 
                     Text {
                         text: qsTr("WARP Service Not Running")
@@ -1078,7 +1455,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.alignment: Qt.AlignRight
-                        spacing: Style.dp(8)
+                        spacing: 8
 
                         FlatButton {
                             text: qsTr("Later")
@@ -1113,8 +1490,8 @@ ApplicationWindow {
 
         Rectangle {
             id: regCard
-            width: Math.min(Style.dp(480), parent.width - Style.dp(40))
-            height: Math.min(regCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
+            width: Math.min(Style.dp(480), parent.width - 40)
+            height: Math.min(regCol.implicitHeight + Style.dp(48), parent.height - 40)
             anchors.centerIn: parent
             radius: Math.min(8, theme.radius)
             color: theme.panel
@@ -1134,7 +1511,7 @@ ApplicationWindow {
                 ColumnLayout {
                     id: regCol
                     width: regScroll.availableWidth
-                    spacing: Style.dp(16)
+                    spacing: 16
 
                     Text {
                         text: qsTr("WARP Registration Required")
@@ -1153,7 +1530,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.alignment: Qt.AlignRight
-                        spacing: Style.dp(8)
+                        spacing: 8
 
                         FlatButton {
                             text: qsTr("Later")
