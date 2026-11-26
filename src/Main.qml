@@ -164,6 +164,12 @@ ApplicationWindow {
                 sudoPasswordField.forceActiveFocus()
             }
         }
+        function onSudoAuthFailedChanged() {
+            if (backend && backend.sudoAuthFailed) {
+                sudoPasswordField.selectAll()
+                sudoPasswordField.forceActiveFocus()
+            }
+        }
         function onInstallPromptRequested() {
             installDialog.visible = true
         }
@@ -182,7 +188,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Space"
         context: Qt.ApplicationShortcut
-        enabled: !win.typing
+        enabled: !win.typing && !(win.activeFocusItem instanceof Button && win.activeFocusItem !== mainActionBtn)
         onActivated: if (backend) backend.toggleWarp()
     }
     Shortcut {
@@ -264,7 +270,7 @@ ApplicationWindow {
         }
     }
 
-    // Layout
+    // Main Layout
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -338,6 +344,16 @@ ApplicationWindow {
                         Layout.alignment: Qt.AlignVCenter
                         label: (backend && backend.isElevated) ? qsTr("ELEVATED") : qsTr("UNPRIVILEGED")
                         tint: (backend && backend.isElevated) ? theme.green : theme.yellow
+                        interactive: !(backend && backend.isElevated)
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !(backend && backend.isElevated)
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                sudoGateDialog.visible = true
+                                sudoPasswordField.forceActiveFocus()
+                            }
+                        }
                     }
 
                     FlatButton {
@@ -358,6 +374,7 @@ ApplicationWindow {
                         implicitHeight: Style.dp(30)
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("R - Refresh Status")
+                        ToolTip.delay: 300
                         onClicked: {
                             if (backend) {
                                 backend.refreshStatus()
@@ -372,6 +389,7 @@ ApplicationWindow {
                         implicitHeight: Style.dp(30)
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("? - Keyboard shortcuts")
+                        ToolTip.delay: 300
                         onClicked: helpOverlay.visible = !helpOverlay.visible
                     }
                 }
@@ -466,6 +484,7 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignVCenter
                             label: (backend && backend.isRegistered) ? qsTr("REGISTERED") : qsTr("NOT REGISTERED")
                             tint: (backend && backend.isRegistered) ? theme.green : theme.red
+                            interactive: !(backend && backend.isRegistered)
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: !(backend && backend.isRegistered) ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -502,8 +521,14 @@ ApplicationWindow {
 
                             property bool danger: (backend && backend.isConnected)
 
+                            HoverHandler {
+                                cursorShape: mainActionBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            }
+
                             contentItem: Text {
-                                text: backend ? backend.buttonText : qsTr("Connect")
+                                text: (backend && backend.isConnecting) ? qsTr("Connecting...")
+                                    : ((backend && backend.isDisconnecting) ? qsTr("Disconnecting...")
+                                    : (backend ? backend.buttonText : qsTr("Connect")))
                                 font.pixelSize: Style.fs(18)
                                 font.bold: true
                                 horizontalAlignment: Text.AlignHCenter
@@ -517,6 +542,8 @@ ApplicationWindow {
                                 color: mainActionBtn.danger ? theme.red
                                      : ((backend && backend.isTransitioning) ? theme.yellow : theme.accent)
                                 opacity: mainActionBtn.enabled ? (mainActionBtn.pressed ? 0.78 : mainActionBtn.hovered ? 0.90 : 1.0) : 0.40
+                                border.width: mainActionBtn.visualFocus ? 2 : 0
+                                border.color: theme.foreground
                             }
 
                             onClicked: if (backend) backend.toggleWarp()
@@ -696,6 +723,7 @@ ApplicationWindow {
                 spacing: Style.dp(12)
 
                 Text {
+                    id: statusNotice
                     text: (backend && backend.lastMessage.length > 0)
                           ? backend.lastMessage
                           : ((backend && backend.isConnected) ? qsTr("Tunnel active and protected") : qsTr("Ready"))
@@ -703,6 +731,16 @@ ApplicationWindow {
                     font.pixelSize: Style.fs(12)
                     elide: Text.ElideRight
                     Layout.fillWidth: true
+
+                    MouseArea {
+                        id: noticeMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                    }
+                    ToolTip.visible: noticeMouseArea.containsMouse && statusNotice.truncated
+                    ToolTip.text: statusNotice.text
+                    ToolTip.delay: 300
                 }
 
                 Text {
@@ -745,6 +783,7 @@ ApplicationWindow {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.72)
         visible: false
+        z: 70
 
         MouseArea {
             anchors.fill: parent
@@ -755,9 +794,10 @@ ApplicationWindow {
         }
 
         Rectangle {
+            id: sudoGateCard
             width: Math.min(Style.dp(520), parent.width - Style.dp(40))
+            height: Math.min(sudoGateCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
             anchors.centerIn: parent
-            implicitHeight: sudoGateCol.implicitHeight + Style.dp(48)
             radius: Math.min(8, theme.radius)
             color: theme.panel
             border.width: 1
@@ -765,98 +805,117 @@ ApplicationWindow {
 
             MouseArea { anchors.fill: parent }
 
-            ColumnLayout {
-                id: sudoGateCol
+            ScrollView {
+                id: sudoScroll
                 anchors.fill: parent
                 anchors.margins: Style.dp(24)
-                spacing: Style.dp(16)
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: qsTr("Administrative Authorization")
-                        font.pixelSize: Style.fs(18)
-                        font.bold: true
-                        color: theme.foreground
+                ColumnLayout {
+                    id: sudoGateCol
+                    width: sudoScroll.availableWidth
+                    spacing: Style.dp(16)
+
+                    RowLayout {
                         Layout.fillWidth: true
-                    }
-                    FlatButton {
-                        text: "✕"
-                        implicitHeight: Style.dp(28)
-                        onClicked: {
-                            sudoGateDialog.visible = false
-                            if (backend) backend.dismissSudoGate()
+                        Text {
+                            text: qsTr("Administrative Authorization")
+                            font.pixelSize: Style.fs(18)
+                            font.bold: true
+                            color: theme.foreground
+                            Layout.fillWidth: true
+                        }
+                        FlatButton {
+                            text: "✕"
+                            implicitHeight: Style.dp(28)
+                            onClicked: {
+                                sudoGateDialog.visible = false
+                                if (backend) backend.dismissSudoGate()
+                            }
                         }
                     }
-                }
 
-                Text {
-                    Layout.fillWidth: true
-                    text: qsTr("Warpman requires root privileges to manage the warp-svc service. Enter your sudo password or use the system Polkit dialog:")
-                    font.pixelSize: Style.fs(13)
-                    color: theme.foreground
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Style.dp(8)
-
-                    Field {
-                        id: sudoPasswordField
+                    Text {
                         Layout.fillWidth: true
-                        placeholderText: qsTr("Enter sudo password...")
-                        echoMode: TextInput.Password
+                        text: qsTr("Warpman requires root privileges to manage the warp-svc service. Enter your sudo password or use the system Polkit dialog:")
                         font.pixelSize: Style.fs(13)
-                        focus: true
-                        onAccepted: {
-                            if (text.length > 0 && backend) {
-                                if (backend.authenticateSudo(text))
+                        color: theme.foreground
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Style.dp(8)
+
+                        property bool showPassword: false
+
+                        Field {
+                            id: sudoPasswordField
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Enter sudo password...")
+                            echoMode: parent.showPassword ? TextInput.Normal : TextInput.Password
+                            font.pixelSize: Style.fs(13)
+                            focus: true
+                            onAccepted: {
+                                if (text.length > 0 && backend) {
+                                    if (backend.authenticateSudo(text))
+                                        sudoGateDialog.visible = false
+                                }
+                            }
+                        }
+
+                        FlatButton {
+                            implicitHeight: Style.dp(38)
+                            text: parent.showPassword ? "🙈" : "👁"
+                            ToolTip.visible: hovered
+                            ToolTip.text: parent.showPassword ? qsTr("Hide password") : qsTr("Show password")
+                            ToolTip.delay: 300
+                            onClicked: parent.showPassword = !parent.showPassword
+                        }
+
+                        AccentButton {
+                            text: qsTr("Authorize")
+                            enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
+                            onClicked: {
+                                if (backend && backend.authenticateSudo(sudoPasswordField.text))
                                     sudoGateDialog.visible = false
                             }
                         }
                     }
 
-                    AccentButton {
-                        text: qsTr("Authorize")
-                        enabled: sudoPasswordField.text.length > 0 && !(backend ? backend.isBusy : false)
-                        onClicked: {
-                            if (backend && backend.authenticateSudo(sudoPasswordField.text))
-                                sudoGateDialog.visible = false
-                        }
-                    }
-                }
-
-                Text {
-                    visible: backend ? backend.sudoAuthFailed : false
-                    Layout.fillWidth: true
-                    text: "❌ " + ((backend && backend.lastAuthError.length > 0) ? backend.lastAuthError : qsTr("Authentication failed. Please check password or use System Prompt."))
-                    font.pixelSize: Style.fs(12)
-                    color: theme.red
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Style.dp(8)
-
-                    FlatButton {
-                        text: qsTr("Run Unprivileged")
-                        onClicked: {
-                            sudoPasswordField.text = ""
-                            sudoGateDialog.visible = false
-                            if (backend) backend.dismissSudoGate()
-                        }
+                    Text {
+                        visible: backend ? backend.sudoAuthFailed : false
+                        Layout.fillWidth: true
+                        text: "❌ " + ((backend && backend.lastAuthError.length > 0) ? backend.lastAuthError : qsTr("Authentication failed. Please check password or use System Prompt."))
+                        font.pixelSize: Style.fs(12)
+                        color: theme.red
+                        wrapMode: Text.WordWrap
                     }
 
-                    Item { Layout.fillWidth: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Style.dp(8)
 
-                    AccentButton {
-                        text: qsTr("System Dialog (Polkit)")
-                        onClicked: {
-                            sudoPasswordField.text = ""
-                            if (backend && backend.requestPolkitAuthorization())
+                        FlatButton {
+                            text: qsTr("Run Unprivileged")
+                            onClicked: {
+                                sudoPasswordField.text = ""
                                 sudoGateDialog.visible = false
+                                if (backend) backend.dismissSudoGate()
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        AccentButton {
+                            text: qsTr("System Dialog (Polkit)")
+                            onClicked: {
+                                sudoPasswordField.text = ""
+                                if (backend && backend.requestPolkitAuthorization())
+                                    sudoGateDialog.visible = false
+                            }
                         }
                     }
                 }
@@ -870,74 +929,94 @@ ApplicationWindow {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.72)
         visible: false
+        z: 70
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                if (backend && backend.isInstalled)
+                    installDialog.visible = false
+            }
+        }
 
         Rectangle {
+            id: installCard
             width: Math.min(Style.dp(520), parent.width - Style.dp(40))
+            height: Math.min(installCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
             anchors.centerIn: parent
-            implicitHeight: installCol.implicitHeight + Style.dp(48)
             radius: Math.min(8, theme.radius)
             color: theme.panel
             border.width: 1
             border.color: (backend && backend.installFailed) ? theme.red : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.40)
 
-            ColumnLayout {
-                id: installCol
+            MouseArea { anchors.fill: parent }
+
+            ScrollView {
+                id: installScroll
                 anchors.fill: parent
                 anchors.margins: Style.dp(24)
-                spacing: Style.dp(16)
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-                Text {
-                    text: (backend && backend.installFailed) ? qsTr("Installation Failed") : qsTr("Cloudflare WARP Not Installed")
-                    font.pixelSize: Style.fs(18)
-                    font.bold: true
-                    color: theme.foreground
-                }
+                ColumnLayout {
+                    id: installCol
+                    width: installScroll.availableWidth
+                    spacing: Style.dp(16)
 
-                Text {
-                    Layout.fillWidth: true
-                    text: (backend && backend.installFailed)
-                        ? qsTr("Automatic installation could not be completed. Please install Cloudflare WARP manually by running the command below:")
-                        : qsTr("Cloudflare WARP (warp-cli) is not installed on this machine. Cloudflare WARP is required for Warpman to function.")
-                    font.pixelSize: Style.fs(13)
-                    color: theme.foreground
-                    wrapMode: Text.WordWrap
-                }
+                    Text {
+                        text: (backend && backend.installFailed) ? qsTr("Installation Failed") : qsTr("Cloudflare WARP Not Installed")
+                        font.pixelSize: Style.fs(18)
+                        font.bold: true
+                        color: theme.foreground
+                    }
 
-                Rectangle {
-                    visible: backend ? backend.installFailed : false
-                    Layout.fillWidth: true
-                    implicitHeight: Style.dp(40)
-                    radius: Math.min(4, theme.radius)
-                    color: theme.darkerBackground
-                    border.width: 1
-                    border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                    Text {
+                        Layout.fillWidth: true
+                        text: (backend && backend.installFailed)
+                            ? qsTr("Automatic installation could not be completed. Please install Cloudflare WARP manually by running the command below:")
+                            : qsTr("Cloudflare WARP (warp-cli) is not installed on this machine. Cloudflare WARP is required for Warpman to function.")
+                        font.pixelSize: Style.fs(13)
+                        color: theme.foreground
+                        wrapMode: Text.WordWrap
+                    }
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: Style.dp(8)
+                    Rectangle {
+                        visible: backend ? backend.installFailed : false
+                        Layout.fillWidth: true
+                        implicitHeight: Style.dp(40)
+                        radius: Math.min(4, theme.radius)
+                        color: theme.darkerBackground
+                        border.width: 1
+                        border.color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: backend ? backend.suggestedInstallCommand : ""
-                            font.family: "monospace"
-                            font.pixelSize: Style.fs(12)
-                            color: theme.accent
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: Style.dp(8)
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: backend ? backend.suggestedInstallCommand : ""
+                                font.family: "monospace"
+                                font.pixelSize: Style.fs(12)
+                                color: theme.accent
+                            }
                         }
                     }
-                }
 
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    spacing: Style.dp(8)
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: Style.dp(8)
 
-                    FlatButton {
-                        text: qsTr("Close")
-                        onClicked: handleUiClose()
-                    }
+                        FlatButton {
+                            text: qsTr("Close")
+                            onClicked: handleUiClose()
+                        }
 
-                    AccentButton {
-                        text: (backend && backend.installFailed) ? qsTr("Retry Install") : qsTr("Install Cloudflare WARP")
-                        onClicked: if (backend) backend.installWarp()
+                        AccentButton {
+                            text: (backend && backend.installFailed) ? qsTr("Retry Install") : qsTr("Install Cloudflare WARP")
+                            onClicked: if (backend) backend.installWarp()
+                        }
                     }
                 }
             }
@@ -950,51 +1029,68 @@ ApplicationWindow {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.72)
         visible: false
+        z: 70
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: serviceDialog.visible = false
+        }
 
         Rectangle {
+            id: serviceCard
             width: Math.min(Style.dp(480), parent.width - Style.dp(40))
+            height: Math.min(serviceCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
             anchors.centerIn: parent
-            implicitHeight: serviceCol.implicitHeight + Style.dp(48)
             radius: Math.min(8, theme.radius)
             color: theme.panel
             border.width: 1
             border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.40)
 
-            ColumnLayout {
-                id: serviceCol
+            MouseArea { anchors.fill: parent }
+
+            ScrollView {
+                id: serviceScroll
                 anchors.fill: parent
                 anchors.margins: Style.dp(24)
-                spacing: Style.dp(16)
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-                Text {
-                    text: qsTr("WARP Service Not Running")
-                    font.pixelSize: Style.fs(18)
-                    font.bold: true
-                    color: theme.foreground
-                }
+                ColumnLayout {
+                    id: serviceCol
+                    width: serviceScroll.availableWidth
+                    spacing: Style.dp(16)
 
-                Text {
-                    Layout.fillWidth: true
-                    text: qsTr("The Cloudflare WARP background service (warp-svc) is currently stopped. Would you like to start it now?")
-                    font.pixelSize: Style.fs(13)
-                    color: theme.foreground
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    spacing: Style.dp(8)
-
-                    FlatButton {
-                        text: qsTr("Later")
-                        onClicked: serviceDialog.visible = false
+                    Text {
+                        text: qsTr("WARP Service Not Running")
+                        font.pixelSize: Style.fs(18)
+                        font.bold: true
+                        color: theme.foreground
                     }
 
-                    AccentButton {
-                        text: qsTr("Start Service")
-                        onClicked: {
-                            serviceDialog.visible = false
-                            if (backend) backend.startService()
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("The Cloudflare WARP background service (warp-svc) is currently stopped. Would you like to start it now?")
+                        font.pixelSize: Style.fs(13)
+                        color: theme.foreground
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: Style.dp(8)
+
+                        FlatButton {
+                            text: qsTr("Later")
+                            onClicked: serviceDialog.visible = false
+                        }
+
+                        AccentButton {
+                            text: qsTr("Start Service")
+                            onClicked: {
+                                serviceDialog.visible = false
+                                if (backend) backend.startService()
+                            }
                         }
                     }
                 }
@@ -1008,51 +1104,68 @@ ApplicationWindow {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.72)
         visible: false
+        z: 70
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: registrationDialog.visible = false
+        }
 
         Rectangle {
+            id: regCard
             width: Math.min(Style.dp(480), parent.width - Style.dp(40))
+            height: Math.min(regCol.implicitHeight + Style.dp(48), parent.height - Style.dp(40))
             anchors.centerIn: parent
-            implicitHeight: regCol.implicitHeight + Style.dp(48)
             radius: Math.min(8, theme.radius)
             color: theme.panel
             border.width: 1
             border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.40)
 
-            ColumnLayout {
-                id: regCol
+            MouseArea { anchors.fill: parent }
+
+            ScrollView {
+                id: regScroll
                 anchors.fill: parent
                 anchors.margins: Style.dp(24)
-                spacing: Style.dp(16)
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-                Text {
-                    text: qsTr("WARP Registration Required")
-                    font.pixelSize: Style.fs(18)
-                    font.bold: true
-                    color: theme.foreground
-                }
+                ColumnLayout {
+                    id: regCol
+                    width: regScroll.availableWidth
+                    spacing: Style.dp(16)
 
-                Text {
-                    Layout.fillWidth: true
-                    text: qsTr("Missing client registration detected. Would you like to create a new registration now? Terms of Service will be accepted automatically.")
-                    font.pixelSize: Style.fs(13)
-                    color: theme.foreground
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    spacing: Style.dp(8)
-
-                    FlatButton {
-                        text: qsTr("Later")
-                        onClicked: registrationDialog.visible = false
+                    Text {
+                        text: qsTr("WARP Registration Required")
+                        font.pixelSize: Style.fs(18)
+                        font.bold: true
+                        color: theme.foreground
                     }
 
-                    AccentButton {
-                        text: qsTr("Register")
-                        onClicked: {
-                            registrationDialog.visible = false
-                            if (backend) backend.registerWarp()
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Missing client registration detected. Would you like to create a new registration now? Terms of Service will be accepted automatically.")
+                        font.pixelSize: Style.fs(13)
+                        color: theme.foreground
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: Style.dp(8)
+
+                        FlatButton {
+                            text: qsTr("Later")
+                            onClicked: registrationDialog.visible = false
+                        }
+
+                        AccentButton {
+                            text: qsTr("Register")
+                            onClicked: {
+                                registrationDialog.visible = false
+                                if (backend) backend.registerWarp()
+                            }
                         }
                     }
                 }

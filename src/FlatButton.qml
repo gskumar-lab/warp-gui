@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import "Style.js" as Style
 
-// Quiet button for secondary actions (following ledger-app).
+// Quiet button for secondary actions with focus and hover states.
 Button {
     id: control
 
@@ -14,6 +14,10 @@ Button {
     leftPadding: 14
     rightPadding: 14
     font.pixelSize: Style.fs(14)
+
+    HoverHandler {
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
 
     contentItem: Text {
         text: control.text
@@ -32,7 +36,7 @@ Button {
         color: control.pressed ? Qt.rgba(1, 1, 1, 0.10)
              : control.hovered ? Qt.rgba(1, 1, 1, 0.06)
              : "transparent"
-        border.width: control.active ? 1 : 0
-        border.color: theme.accent
+        border.width: control.visualFocus ? 2 : (control.active ? 1 : 0)
+        border.color: control.visualFocus ? theme.foreground : theme.accent
     }
 }

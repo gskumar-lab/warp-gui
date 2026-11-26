@@ -3,17 +3,19 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-// Floating notification and toast banner with countdown progress (following ledger-app).
+// Floating notification toast with countdown pause on hover.
 Item {
     id: root
 
     property string message: ""
     property bool bannerVisible: false
 
+    z: 100
+
     function show(msg, durationMs) {
         message = msg
         bannerVisible = true
-        toastTimer.interval = durationMs || 3000
+        toastTimer.interval = durationMs || 3200
         toastTimer.restart()
     }
 
@@ -42,6 +44,17 @@ Item {
         color: theme.panel
         border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.40)
         border.width: 1
+
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered) {
+                    toastTimer.stop()
+                } else if (root.bannerVisible) {
+                    toastTimer.interval = 1500
+                    toastTimer.restart()
+                }
+            }
+        }
 
         RowLayout {
             anchors.fill: parent

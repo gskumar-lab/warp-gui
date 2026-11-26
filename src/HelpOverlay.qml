@@ -3,13 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-// Every shortcut in one place (following ledger-app HelpOverlay).
+// Keyboard shortcuts cheat sheet modal.
 Rectangle {
     id: overlay
 
     property alias overlayVisible: overlay.visible
     signal dismissed()
 
+    z: 90
     visible: false
     color: Qt.rgba(0, 0, 0, 0.72)
 
@@ -18,11 +19,12 @@ Rectangle {
         ["C", qsTr("Connect to tunnel")],
         ["D", qsTr("Disconnect tunnel")],
         ["R", qsTr("Refresh daemon status")],
-        ["?", qsTr("Show this help")],
+        ["?", qsTr("Show / hide this help")],
         ["Ctrl + / Ctrl −", qsTr("Change text size")],
         ["Ctrl 0", qsTr("Reset text size")],
-        ["Q", qsTr("Quit / Close")],
-        ["Esc", qsTr("Close or clear")]
+        ["Tab / Shift+Tab", qsTr("Navigate controls")],
+        ["Q", qsTr("Quit / Close to tray")],
+        ["Esc", qsTr("Close active dialog")]
     ]
 
     MouseArea {
@@ -35,9 +37,9 @@ Rectangle {
 
     Rectangle {
         id: panel
-        width: Math.min(Style.dp(640), overlay.width - 60)
+        width: Math.min(Style.dp(660), overlay.width - Style.dp(40))
+        height: Math.min(layout.implicitHeight + Style.dp(48), overlay.height - Style.dp(40))
         anchors.centerIn: parent
-        implicitHeight: layout.implicitHeight + Style.dp(48)
         color: theme.panel
         radius: Math.min(8, theme.radius)
         border.width: 1
@@ -45,79 +47,88 @@ Rectangle {
 
         MouseArea { anchors.fill: parent }
 
-        ColumnLayout {
-            id: layout
+        ScrollView {
+            id: helpScroll
             anchors.fill: parent
             anchors.margins: Style.dp(24)
-            spacing: 18
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    text: qsTr("Keyboard shortcuts")
-                    color: theme.foreground
-                    font.pixelSize: Style.fs(22)
-                    font.bold: true
-                    wrapMode: Text.Wrap
+            ColumnLayout {
+                id: layout
+                width: helpScroll.availableWidth
+                spacing: Style.dp(16)
+
+                RowLayout {
                     Layout.fillWidth: true
+                    Text {
+                        text: qsTr("Keyboard shortcuts")
+                        color: theme.foreground
+                        font.pixelSize: Style.fs(20)
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: qsTr("Press ? or Esc to close")
+                        color: theme.muted
+                        font.pixelSize: Style.fs(12)
+                    }
                 }
-                Text {
-                    text: qsTr("Press ? or Esc to close")
-                    color: theme.muted
-                    font.pixelSize: Style.fs(13)
-                }
-            }
 
-            GridLayout {
-                Layout.fillWidth: true
-                columns: overlay.width / (settings ? settings.textScale : 1.0) >= 600 ? 2 : 1
-                columnSpacing: 24
-                rowSpacing: 11
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: overlay.width / (settings ? settings.textScale : 1.0) >= 600 ? 2 : 1
+                    columnSpacing: Style.dp(24)
+                    rowSpacing: Style.dp(10)
 
-                Repeater {
-                    model: overlay.shortcuts
-                    delegate: RowLayout {
-                        spacing: 10
-                        Rectangle {
-                            implicitWidth: Math.max(52, keyText.implicitWidth + 16)
-                            implicitHeight: Style.dp(24)
-                            radius: Math.min(4, theme.radius)
-                            color: Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                           theme.foreground.b, 0.07)
-                            border.width: 1
-                            border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
-                                                  theme.foreground.b, 0.16)
-                            Text {
-                                id: keyText
-                                anchors.centerIn: parent
-                                text: modelData[0]
-                                color: theme.accent
-                                font.pixelSize: Style.fs(12)
-                                font.bold: true
-                                font.family: "monospace"
+                    Repeater {
+                        model: overlay.shortcuts
+                        delegate: RowLayout {
+                            spacing: Style.dp(10)
+                            Rectangle {
+                                implicitWidth: Math.max(Style.dp(52), keyText.implicitWidth + Style.dp(16))
+                                implicitHeight: Style.dp(24)
+                                radius: Math.min(4, theme.radius)
+                                color: Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                               theme.foreground.b, 0.07)
+                                border.width: 1
+                                border.color: Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                                      theme.foreground.b, 0.16)
+                                Text {
+                                    id: keyText
+                                    anchors.centerIn: parent
+                                    text: modelData[0]
+                                    color: theme.accent
+                                    font.pixelSize: Style.fs(12)
+                                    font.bold: true
+                                    font.family: "monospace"
+                                }
                             }
-                        }
-                        Text {
-                            text: modelData[1]
-                            color: theme.foreground
-                            font.pixelSize: Style.fs(13)
+                            Text {
+                                text: modelData[1]
+                                color: theme.foreground
+                                font.pixelSize: Style.fs(13)
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
-            }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.12)
+                }
 
-            Text {
-                text: qsTr("Warpman manages the Cloudflare WARP daemon (warp-svc) and network routing.")
-                color: theme.muted
-                font.pixelSize: Style.fs(12)
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
+                Text {
+                    text: qsTr("Warpman manages the Cloudflare WARP daemon (warp-svc) and network routing.")
+                    color: theme.muted
+                    font.pixelSize: Style.fs(12)
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
             }
         }
     }

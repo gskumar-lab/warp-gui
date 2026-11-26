@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import "Style.js" as Style
 
-// The one filled button in a dialog or pane (following ledger-app).
+// Primary filled action button with high-contrast label and focus indicators.
 Button {
     id: control
 
@@ -14,9 +14,13 @@ Button {
     font.pixelSize: Style.fs(14)
     font.bold: true
 
+    HoverHandler {
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
+
     contentItem: Text {
         text: control.text
-        color: theme.accentForeground
+        color: control.danger ? "#ffffff" : theme.accentForeground
         font: control.font
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -26,6 +30,8 @@ Button {
     background: Rectangle {
         radius: Math.min(4, theme.radius)
         color: control.danger ? theme.red : theme.accent
-        opacity: control.enabled ? (control.pressed ? 0.78 : control.hovered ? 0.9 : 1) : 0.4
+        opacity: control.enabled ? (control.pressed ? 0.78 : control.hovered ? 0.90 : 1.0) : 0.40
+        border.width: control.visualFocus ? 2 : 0
+        border.color: theme.foreground
     }
 }
