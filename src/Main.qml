@@ -232,17 +232,17 @@ ApplicationWindow {
     }
     // Zoom shortcuts covering keypad, main row, and standard keys
     Shortcut {
-        sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl++", "Ctrl+Keypad +", "Ctrl+Plus"]
+        sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl++"]
         context: Qt.ApplicationShortcut
         onActivated: win.zoomText(1)
     }
     Shortcut {
-        sequences: [StandardKey.ZoomOut, "Ctrl+-", "Ctrl+Keypad -", "Ctrl+Minus"]
+        sequences: [StandardKey.ZoomOut, "Ctrl+-"]
         context: Qt.ApplicationShortcut
         onActivated: win.zoomText(-1)
     }
     Shortcut {
-        sequences: ["Ctrl+0", "Ctrl+Keypad 0"]
+        sequence: "Ctrl+0"
         context: Qt.ApplicationShortcut
         onActivated: win.resetTextSize()
     }

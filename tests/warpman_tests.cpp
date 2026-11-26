@@ -62,6 +62,14 @@ private slots:
     }
 
     void testSettings() {
+        // Verify key sequence validity for zoom controls
+        QVERIFY(!QKeySequence(QKeySequence::ZoomIn).isEmpty());
+        QVERIFY(!QKeySequence(QKeySequence::ZoomOut).isEmpty());
+        QVERIFY(!QKeySequence("Ctrl+=").isEmpty());
+        QVERIFY(!QKeySequence("Ctrl++").isEmpty());
+        QVERIFY(!QKeySequence("Ctrl+-").isEmpty());
+        QVERIFY(!QKeySequence("Ctrl+0").isEmpty());
+
         Settings settings;
         QCOMPARE(settings.textSize(), 100);
         QCOMPARE(settings.textScale(), 1.0);
@@ -117,6 +125,22 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
+
+        QObject *root = engine.rootObjects().first();
+        QVERIFY(root != nullptr);
+        QCOMPARE(settings.textSize(), 100);
+
+        QMetaObject::invokeMethod(root, "zoomText", Q_ARG(QVariant, 1));
+        QCOMPARE(settings.textSize(), 115);
+
+        QMetaObject::invokeMethod(root, "zoomText", Q_ARG(QVariant, -1));
+        QCOMPARE(settings.textSize(), 100);
+
+        QMetaObject::invokeMethod(root, "zoomText", Q_ARG(QVariant, -1));
+        QCOMPARE(settings.textSize(), 85);
+
+        QMetaObject::invokeMethod(root, "resetTextSize");
+        QCOMPARE(settings.textSize(), 100);
     }
 };
 
