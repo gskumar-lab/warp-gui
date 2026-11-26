@@ -3,9 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Style.js" as Style
 
-/**
- * @brief Floating notification and toast banner with countdown progress.
- */
+// Floating notification and toast banner with countdown progress (following ledger-app).
 Item {
     id: root
 
@@ -39,36 +37,30 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: Style.dp(48)
-        radius: Math.min(6, (theme ? theme.radius : 0))
-        color: theme ? theme.cardBackground : "#1e1e28"
-        border.color: theme ? theme.border : "#45475a"
+        height: Style.dp(44)
+        radius: Math.min(6, theme.radius)
+        color: theme.panel
+        border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.40)
         border.width: 1
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Style.padMD()
-            anchors.rightMargin: Style.padMD()
-            spacing: Style.padSM()
-
-            Text {
-                Layout.alignment: Qt.AlignVCenter
-                text: "✨"
-                font.pixelSize: Style.fs(15)
-            }
+            anchors.leftMargin: Style.dp(16)
+            anchors.rightMargin: Style.dp(16)
+            spacing: Style.dp(10)
 
             Text {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
                 text: root.message
-                color: theme ? theme.foreground : "#FFFFFF"
+                color: theme.foreground
                 font.pixelSize: Style.fs(13)
                 elide: Text.ElideRight
             }
 
             FlatButton {
                 Layout.alignment: Qt.AlignVCenter
-                implicitHeight: Style.dp(28)
+                implicitHeight: Style.dp(26)
                 text: qsTr("Dismiss")
                 onClicked: root.hide()
             }

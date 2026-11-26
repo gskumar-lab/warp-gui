@@ -6,6 +6,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "settings.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -22,6 +23,7 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
+    Settings settings;
     Backend backend;
 
     QQmlApplicationEngine engine;
@@ -29,6 +31,7 @@ int main(int argc, char *argv[]) {
 
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("settings", &settings);
     engine.rootContext()->setContextProperty("backend", &backend);
 
     engine.load(QUrl("qrc:/Main.qml"));

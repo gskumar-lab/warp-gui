@@ -2,33 +2,27 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "Style.js" as Style
 
-/**
- * @brief Text input field with Omarchy styling.
- *
- * Uses the Basic style to keep the placeholder inside the field without floating,
- * accented border highlight when focused, and full theme integration.
- */
+// A text field with the app's own frame (following ledger-app).
+// The Basic style keeps the hint inside the field instead of floating it.
 TextField {
     id: control
 
     implicitHeight: Style.dp(38)
-    color: theme ? theme.foreground : "#FFFFFF"
-    placeholderTextColor: theme ? theme.muted : "#8E8E93"
-    selectionColor: theme ? theme.selection : "#45475a"
-    selectedTextColor: theme ? theme.foreground : "#FFFFFF"
+    color: theme.foreground
+    placeholderTextColor: theme.muted
+    selectionColor: theme.accent
+    selectedTextColor: theme.accentForeground
     font.pixelSize: Style.fs(14)
-    leftPadding: Style.dp(12)
-    rightPadding: Style.dp(12)
+    leftPadding: 12
+    rightPadding: 12
     selectByMouse: true
 
     background: Rectangle {
         color: Qt.rgba(1, 1, 1, 0.04)
-        radius: Math.min(4, (theme ? theme.radius : 0))
+        radius: Math.min(4, theme.radius)
         border.width: 1
-        border.color: control.activeFocus ? (theme ? theme.accent : "#FFD60A") : (theme ? theme.border : "#45475a")
-
-        Behavior on border.color {
-            ColorAnimation { duration: 120 }
-        }
+        border.color: control.activeFocus ? theme.accent
+                                          : Qt.rgba(theme.foreground.r, theme.foreground.g,
+                                                    theme.foreground.b, 0.18)
     }
 }

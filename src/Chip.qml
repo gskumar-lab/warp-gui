@@ -1,28 +1,29 @@
 import QtQuick
 import "Style.js" as Style
 
-/**
- * @brief Tag / filter pill badge for categorization and status display.
- */
+// Small uppercase tag, tinted by whatever it marks (following ledger-app).
 Rectangle {
-    id: root
+    id: chip
 
-    property alias text: label.text
+    property string label
+    property alias text: textItem.text
     property bool active: false
+    property color tint: active ? theme.accent : theme.muted
 
-    implicitWidth: label.implicitWidth + Style.dp(16)
-    implicitHeight: Style.dp(24)
-    radius: Math.min(6, (theme ? theme.radius : 0))
-
-    color: active ? (theme ? theme.accent : "#FFD60A") : Qt.rgba(1, 1, 1, 0.08)
+    implicitWidth: textItem.implicitWidth + 14
+    implicitHeight: Style.dp(20)
+    radius: Math.min(4, theme.radius)
+    color: Qt.rgba(tint.r, tint.g, tint.b, 0.16)
     border.width: 1
-    border.color: active ? (theme ? theme.accent : "#FFD60A") : (theme ? theme.border : "#45475a")
+    border.color: Qt.rgba(tint.r, tint.g, tint.b, 0.45)
 
     Text {
-        id: label
+        id: textItem
         anchors.centerIn: parent
-        color: root.active ? (theme ? theme.accentForeground : "#000000") : (theme ? theme.foreground : "#FFFFFF")
+        text: chip.label
+        color: chip.tint
         font.pixelSize: Style.fs(11)
-        font.weight: root.active ? Font.Bold : Font.Normal
+        font.bold: true
+        font.letterSpacing: 0.6
     }
 }

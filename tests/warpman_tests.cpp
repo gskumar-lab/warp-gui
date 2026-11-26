@@ -5,6 +5,7 @@
 #include <QQmlContext>
 
 #include "backend.h"
+#include "settings.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -47,17 +48,29 @@ private slots:
     void testThemeFallback() {
         QTemporaryDir dir;
         Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QString("#FFD60A"));
-        QVERIFY(theme.accentForeground() == QString("#000000") || theme.accentForeground() == QString("black"));
+        QCOMPARE(theme.accent(), QColor("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QColor(Qt::black));
         QCOMPARE(theme.radius(), 0);
-        QVERIFY(!theme.background().isEmpty());
-        QVERIFY(!theme.darkerBackground().isEmpty());
-        QVERIFY(!theme.cardBackground().isEmpty());
+        QVERIFY(theme.background().isValid());
+        QVERIFY(theme.darkerBackground().isValid());
+        QVERIFY(theme.cardBackground().isValid());
         QCOMPARE(theme.fontScale(), 1.0);
         theme.increaseFont();
         QCOMPARE(theme.fontScale(), 1.1);
         theme.resetFont();
         QCOMPARE(theme.fontScale(), 1.0);
+    }
+
+    void testSettings() {
+        Settings settings;
+        QCOMPARE(settings.textSize(), 100);
+        QCOMPARE(settings.textScale(), 1.0);
+        settings.increaseTextSize();
+        QCOMPARE(settings.textSize(), 115);
+        settings.decreaseTextSize();
+        QCOMPARE(settings.textSize(), 100);
+        settings.resetTextSize();
+        QCOMPARE(settings.textSize(), 100);
     }
 
     void testThemeParseAccent() {
@@ -93,11 +106,13 @@ private slots:
     }
 
     void testQmlLoadsCleanly() {
-        QQmlApplicationEngine engine;
         Theme theme;
+        Settings settings;
         Translator translator;
         Backend backend;
+        QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("settings", &settings);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.load(QUrl("qrc:/Main.qml"));

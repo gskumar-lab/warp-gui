@@ -14,10 +14,9 @@
  * Synchronizes in real-time with:
  *  1. Omarchy colors: ~/.local/state/omarchy/current/theme/colors.toml
  *  2. Hyprland corner rounding: hyprctl -j getoption decoration:rounding
- *  3. User typography preference: QSettings persisted font scale (zoom)
  *
- * Provides WCAG compliant contrast calculation for accent foregrounds,
- * dark/light mode detection, and semantic status colors.
+ * Exposes QColor properties to QML so that Qt.rgba(theme.foreground.r, ...)
+ * and WCAG contrast calculations work seamlessly across all components.
  */
 class Theme : public QObject {
     Q_OBJECT
@@ -27,30 +26,30 @@ class Theme : public QObject {
     Q_PROPERTY(bool isDark READ isDark NOTIFY changed)
 
     // Primary Accents
-    Q_PROPERTY(QString accent READ accent NOTIFY themeChanged)
-    Q_PROPERTY(QString accentForeground READ accentForeground NOTIFY themeChanged)
+    Q_PROPERTY(QColor accent READ accent NOTIFY changed)
+    Q_PROPERTY(QColor accentForeground READ accentForeground NOTIFY changed)
 
     // Backgrounds & Surfaces
-    Q_PROPERTY(QString background READ background NOTIFY changed)
-    Q_PROPERTY(QString darkBackground READ darkBackground NOTIFY changed)
-    Q_PROPERTY(QString darkerBackground READ darkerBackground NOTIFY changed)
-    Q_PROPERTY(QString panel READ panel NOTIFY changed)
-    Q_PROPERTY(QString cardBackground READ cardBackground NOTIFY changed)
+    Q_PROPERTY(QColor background READ background NOTIFY changed)
+    Q_PROPERTY(QColor darkBackground READ darkBackground NOTIFY changed)
+    Q_PROPERTY(QColor darkerBackground READ darkerBackground NOTIFY changed)
+    Q_PROPERTY(QColor panel READ panel NOTIFY changed)
+    Q_PROPERTY(QColor cardBackground READ cardBackground NOTIFY changed)
 
     // Text & Chrome
-    Q_PROPERTY(QString foreground READ foreground NOTIFY changed)
-    Q_PROPERTY(QString muted READ muted NOTIFY changed)
-    Q_PROPERTY(QString border READ border NOTIFY changed)
-    Q_PROPERTY(QString selection READ selection NOTIFY changed)
+    Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
+    Q_PROPERTY(QColor muted READ muted NOTIFY changed)
+    Q_PROPERTY(QColor border READ border NOTIFY changed)
+    Q_PROPERTY(QColor selection READ selection NOTIFY changed)
 
     // Semantic Colors
-    Q_PROPERTY(QString red READ red NOTIFY changed)
-    Q_PROPERTY(QString green READ green NOTIFY changed)
-    Q_PROPERTY(QString yellow READ yellow NOTIFY changed)
-    Q_PROPERTY(QString blue READ blue NOTIFY changed)
+    Q_PROPERTY(QColor red READ red NOTIFY changed)
+    Q_PROPERTY(QColor green READ green NOTIFY changed)
+    Q_PROPERTY(QColor yellow READ yellow NOTIFY changed)
+    Q_PROPERTY(QColor blue READ blue NOTIFY changed)
 
     // Geometry & Typography
-    Q_PROPERTY(int radius READ radius NOTIFY themeChanged)
+    Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(qreal fontScale READ fontScale WRITE setFontScale NOTIFY changed)
     Q_PROPERTY(int fontScalePercent READ fontScalePercent NOTIFY changed)
 
@@ -66,24 +65,24 @@ public:
     bool isDark() const { return m_mode != QStringLiteral("light"); }
 
     // Colors
-    QString accent() const { return m_accent; }
-    QString accentForeground() const;
+    QColor accent() const { return m_accent; }
+    QColor accentForeground() const;
 
-    QString background() const { return m_background; }
-    QString darkBackground() const { return m_darkBackground; }
-    QString darkerBackground() const { return m_darkerBackground; }
-    QString panel() const { return m_cardBackground; }
-    QString cardBackground() const { return m_cardBackground; }
+    QColor background() const { return m_background; }
+    QColor darkBackground() const { return m_darkerBackground; }
+    QColor darkerBackground() const { return m_darkerBackground; }
+    QColor panel() const { return m_panel; }
+    QColor cardBackground() const { return m_panel; }
 
-    QString foreground() const { return m_foreground; }
-    QString muted() const { return m_muted; }
-    QString border() const { return m_border; }
-    QString selection() const { return m_selection; }
+    QColor foreground() const { return m_foreground; }
+    QColor muted() const { return m_muted; }
+    QColor border() const;
+    QColor selection() const { return m_selection.isValid() ? m_selection : m_accent; }
 
-    QString red() const { return m_red; }
-    QString green() const { return m_green; }
-    QString yellow() const { return m_yellow; }
-    QString blue() const { return m_blue; }
+    QColor red() const { return m_red; }
+    QColor green() const { return m_green; }
+    QColor yellow() const { return m_yellow; }
+    QColor blue() const { return m_blue; }
 
     // Hyprland Rounding
     int radius() const { return m_radius; }
@@ -95,13 +94,14 @@ public:
 
     Q_INVOKABLE int scaleFont(int baseSize, qreal scale = 0) const {
         qreal s = (scale > 0) ? scale : m_fontScale;
-        return std::max(8, qRound(baseSize * s));
+        return std::max(9, qRound(baseSize * s));
     }
 
     Q_INVOKABLE void increaseFont();
     Q_INVOKABLE void decreaseFont();
     Q_INVOKABLE void resetFont();
 
+    static QColor readColor(const QString &path, const QString &key);
     static QString parseAccent(const QString &filePath);
 
 signals:
@@ -113,7 +113,6 @@ private slots:
     void refreshRounding();
 
 private:
-    void loadColors(const QString &path);
     void loadSettings();
     void saveSettings();
 
@@ -122,20 +121,19 @@ private:
 
     // Palette state with deliberate defaults
     QString m_mode = QStringLiteral("dark");
-    QString m_accent = QStringLiteral("#FFD60A");
-    QString m_background = QStringLiteral("#16161e");
-    QString m_darkBackground = QStringLiteral("#121218");
-    QString m_darkerBackground = QStringLiteral("#0c0c10");
-    QString m_cardBackground = QStringLiteral("#1e1e28");
-    QString m_foreground = QStringLiteral("#cdd6f4");
-    QString m_muted = QStringLiteral("#6c7086");
-    QString m_border = QStringLiteral("#45475a");
-    QString m_selection = QStringLiteral("#45475a");
+    QColor m_accent = QColor(QStringLiteral("#FFD60A"));
+    QColor m_background = QColor(QStringLiteral("#0e0e10"));
+    QColor m_darkerBackground = QColor(QStringLiteral("#08080a"));
+    QColor m_panel = QColor(QStringLiteral("#1a1a1f"));
+    QColor m_foreground = QColor(QStringLiteral("#e8e8ea"));
+    QColor m_muted = QColor(QStringLiteral("#8a8a90"));
+    QColor m_border;
+    QColor m_selection;
 
-    QString m_red = QStringLiteral("#f38ba8");
-    QString m_green = QStringLiteral("#a6e3a1");
-    QString m_yellow = QStringLiteral("#f9e2af");
-    QString m_blue = QStringLiteral("#89b4fa");
+    QColor m_red = QColor(QStringLiteral("#f38ba8"));
+    QColor m_green = QColor(QStringLiteral("#a6e3a1"));
+    QColor m_yellow = QColor(QStringLiteral("#f9e2af"));
+    QColor m_blue = QColor(QStringLiteral("#89b4fa"));
 
     qreal m_fontScale = 1.0;
 
