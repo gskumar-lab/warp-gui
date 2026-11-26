@@ -8,6 +8,7 @@ import "Style.js" as Style
  * @brief Modal keyboard shortcuts cheat-sheet overlay for Warpman.
  *
  * Triggered by "?", dismissed by Escape, "?" or clicking the backdrop.
+ * Scrollable so that it never clips at high UI zoom levels.
  */
 Item {
     id: root
@@ -57,113 +58,121 @@ Item {
         }
     }
 
-    // Centered Card
+    // Centered Card with ScrollView for Zoom Resilience
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(Style.dp(580), parent.width - Style.dp(40))
-        height: cardCol.implicitHeight + Style.dp(48)
+        width: Math.min(Style.dp(600), parent.width - Style.dp(32))
+        height: Math.min(cardCol.implicitHeight + Style.padXL() * 2, parent.height - Style.dp(32))
         color: theme ? theme.cardBackground : "#1e1e28"
         radius: Math.min(10, (theme ? theme.radius : 0))
         border.color: theme ? theme.border : "#45475a"
         border.width: 1
 
-        ColumnLayout {
-            id: cardCol
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.topMargin: Style.padXL()
-            anchors.leftMargin: Style.padXL()
-            anchors.rightMargin: Style.padXL()
-            spacing: Style.padBase()
+        ScrollView {
+            id: scroll
+            anchors.fill: parent
+            anchors.margins: Style.padXL()
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-            // Header
-            RowLayout {
-                Layout.fillWidth: true
+            ColumnLayout {
+                id: cardCol
+                width: scroll.availableWidth
+                spacing: Style.padBase()
 
-                Text {
-                    text: qsTr("⌨  Keyboard Shortcuts")
-                    color: theme ? theme.foreground : "#FFFFFF"
-                    font.pixelSize: Style.fs(18)
-                    font.weight: Font.Bold
+                // Header
+                RowLayout {
                     Layout.fillWidth: true
-                }
 
-                ToolButton {
-                    text: "✕"
-                    Material.theme: (theme && theme.isDark) ? Material.Dark : Material.Light
-                    onClicked: root.dismissed()
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: theme ? theme.border : "#45475a"
-            }
-
-            // Shortcuts Grid
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                rowSpacing: Style.padSM()
-                columnSpacing: Style.padXL()
-
-                Repeater {
-                    model: [
-                        { key: "Space", desc: qsTr("Toggle WARP connection") },
-                        { key: "C", desc: qsTr("Connect to tunnel") },
-                        { key: "D", desc: qsTr("Disconnect tunnel") },
-                        { key: "R", desc: qsTr("Refresh daemon status") },
-                        { key: "?", desc: qsTr("Toggle this cheat sheet") },
-                        { key: "Q", desc: qsTr("Close / Quit Warpman") },
-                        { key: "Ctrl +", desc: qsTr("Increase UI zoom") },
-                        { key: "Ctrl -", desc: qsTr("Decrease UI zoom") },
-                        { key: "Ctrl 0", desc: qsTr("Reset UI zoom (100%)") },
-                        { key: "Esc", desc: qsTr("Dismiss active dialog") }
-                    ]
-
-                    delegate: RowLayout {
+                    Text {
+                        text: qsTr("⌨  Keyboard Shortcuts")
+                        color: theme ? theme.foreground : "#FFFFFF"
+                        font.pixelSize: Style.fs(18)
+                        font.weight: Font.Bold
                         Layout.fillWidth: true
-                        spacing: Style.padMD()
+                        Layout.alignment: Qt.AlignVCenter
+                    }
 
-                        Rectangle {
-                            implicitWidth: Math.max(Style.dp(36), keyText.implicitWidth + Style.dp(16))
-                            implicitHeight: Style.dp(26)
-                            radius: Math.min(4, (theme ? theme.radius : 0))
-                            color: theme ? theme.darkerBackground : "#0c0c10"
-                            border.color: theme ? theme.border : "#45475a"
-                            border.width: 1
+                    ToolButton {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "✕"
+                        Material.theme: (theme && theme.isDark) ? Material.Dark : Material.Light
+                        onClicked: root.dismissed()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: theme ? theme.border : "#45475a"
+                }
+
+                // Shortcuts Grid
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: (parent.width > Style.dp(400)) ? 2 : 1
+                    rowSpacing: Style.padSM()
+                    columnSpacing: Style.padXL()
+
+                    Repeater {
+                        model: [
+                            { key: "Space", desc: qsTr("Toggle WARP connection") },
+                            { key: "C", desc: qsTr("Connect to tunnel") },
+                            { key: "D", desc: qsTr("Disconnect tunnel") },
+                            { key: "R", desc: qsTr("Refresh daemon status") },
+                            { key: "?", desc: qsTr("Toggle this cheat sheet") },
+                            { key: "Q", desc: qsTr("Close / Quit Warpman") },
+                            { key: "Ctrl +", desc: qsTr("Increase UI zoom") },
+                            { key: "Ctrl -", desc: qsTr("Decrease UI zoom") },
+                            { key: "Ctrl 0", desc: qsTr("Reset UI zoom (100%)") },
+                            { key: "Esc", desc: qsTr("Dismiss active dialog") }
+                        ]
+
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Style.padMD()
+
+                            Rectangle {
+                                Layout.alignment: Qt.AlignVCenter
+                                implicitWidth: Math.max(Style.dp(36), keyText.implicitWidth + Style.dp(16))
+                                implicitHeight: Style.dp(26)
+                                radius: Math.min(4, (theme ? theme.radius : 0))
+                                color: theme ? theme.darkerBackground : "#0c0c10"
+                                border.color: theme ? theme.border : "#45475a"
+                                border.width: 1
+
+                                Text {
+                                    id: keyText
+                                    anchors.centerIn: parent
+                                    text: modelData.key
+                                    color: theme ? theme.accent : "#FFD60A"
+                                    font.pixelSize: Style.fs(12)
+                                    font.weight: Font.DemiBold
+                                }
+                            }
 
                             Text {
-                                id: keyText
-                                anchors.centerIn: parent
-                                text: modelData.key
-                                color: theme ? theme.accent : "#FFD60A"
-                                font.pixelSize: Style.fs(12)
-                                font.weight: Font.DemiBold
+                                text: modelData.desc
+                                color: theme ? theme.foreground : "#FFFFFF"
+                                font.pixelSize: Style.fs(13)
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                elide: Text.ElideRight
                             }
-                        }
-
-                        Text {
-                            text: modelData.desc
-                            color: theme ? theme.foreground : "#FFFFFF"
-                            font.pixelSize: Style.fs(13)
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
                         }
                     }
                 }
-            }
 
-            Item { Layout.preferredHeight: Style.padXS() }
+                Item { Layout.preferredHeight: Style.padXS() }
 
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                FlatButton {
-                    text: qsTr("Close")
-                    onClicked: root.dismissed()
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+                    FlatButton {
+                        text: qsTr("Close")
+                        onClicked: root.dismissed()
+                    }
                 }
             }
         }

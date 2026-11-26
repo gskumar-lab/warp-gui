@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "Style.js" as Style
 
 /**
- * @brief Bottom slide-up notification and toast banner with countdown progress.
+ * @brief Floating notification and toast banner with countdown progress.
  */
 Item {
     id: root
@@ -39,24 +39,27 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: Style.dp(50)
+        height: Style.dp(48)
+        radius: Math.min(6, (theme ? theme.radius : 0))
         color: theme ? theme.cardBackground : "#1e1e28"
         border.color: theme ? theme.border : "#45475a"
         border.width: 1
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Style.padLG()
-            anchors.rightMargin: Style.padBase()
-            spacing: Style.padMD()
+            anchors.leftMargin: Style.padMD()
+            anchors.rightMargin: Style.padMD()
+            spacing: Style.padSM()
 
             Text {
+                Layout.alignment: Qt.AlignVCenter
                 text: "✨"
-                font.pixelSize: Style.fs(16)
+                font.pixelSize: Style.fs(15)
             }
 
             Text {
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
                 text: root.message
                 color: theme ? theme.foreground : "#FFFFFF"
                 font.pixelSize: Style.fs(13)
@@ -64,6 +67,8 @@ Item {
             }
 
             FlatButton {
+                Layout.alignment: Qt.AlignVCenter
+                implicitHeight: Style.dp(28)
                 text: qsTr("Dismiss")
                 onClicked: root.hide()
             }
