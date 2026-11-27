@@ -137,6 +137,10 @@ ApplicationWindow {
             }
             Platform.MenuSeparator {}
             Platform.MenuItem {
+                text: qsTr("Quit Warpman")
+                onTriggered: Qt.quit()
+            }
+            Platform.MenuItem {
                 text: qsTr("Quit (Disable All Services)")
                 onTriggered: if (backend) backend.shutdownAndQuit()
             }
@@ -970,7 +974,7 @@ ApplicationWindow {
                                     FlatButton {
                                         text: qsTr("Stop Service")
                                         danger: true
-                                        enabled: backend && (backend.isServiceActive || backend.isTaskbarActive)
+                                        enabled: backend && (backend.isServiceActive || backend.isTaskbarActive || backend.isTaskbarEnabled)
                                         onClicked: if (backend) backend.stopService()
                                     }
                                 }
@@ -1002,8 +1006,12 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                     }
                                     Chip {
-                                        label: (backend && backend.isTaskbarActive) ? qsTr("RUNNING") : qsTr("STOPPED")
-                                        tint: (backend && backend.isTaskbarActive) ? theme.yellow : theme.muted
+                                        label: (backend && backend.isTaskbarActive)
+                                               ? qsTr("RUNNING")
+                                               : ((backend && backend.isTaskbarEnabled) ? qsTr("ENABLED") : qsTr("STOPPED"))
+                                        tint: (backend && backend.isTaskbarActive)
+                                              ? theme.yellow
+                                              : ((backend && backend.isTaskbarEnabled) ? theme.blue : theme.muted)
                                     }
                                 }
 
@@ -1011,17 +1019,27 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     text: (backend && backend.isTaskbarActive)
                                           ? qsTr("Desktop /usr/bin/warp-taskbar process is active.")
-                                          : qsTr("No background warp-taskbar process detected.")
+                                          : ((backend && backend.isTaskbarEnabled)
+                                             ? qsTr("warp-taskbar is enabled and will automatically start upon login/reboot.")
+                                             : qsTr("warp-taskbar is stopped and masked (will not start upon login/reboot)."))
                                     color: theme.muted
                                     font.pixelSize: Style.fs(12)
                                     wrapMode: Text.WordWrap
                                 }
 
-                                FlatButton {
-                                    visible: backend && backend.isTaskbarActive
-                                    text: qsTr("Stop Taskbar")
-                                    danger: true
-                                    onClicked: if (backend) backend.stopWarpTaskbar()
+                                RowLayout {
+                                    spacing: 8
+                                    FlatButton {
+                                        visible: backend && (backend.isTaskbarActive || backend.isTaskbarEnabled)
+                                        text: qsTr("Stop & Disable Taskbar")
+                                        danger: true
+                                        onClicked: if (backend) backend.stopWarpTaskbar()
+                                    }
+                                    FlatButton {
+                                        visible: backend && (!backend.isTaskbarActive && !backend.isTaskbarEnabled)
+                                        text: qsTr("Enable Taskbar")
+                                        onClicked: if (backend) backend.enableWarpTaskbar()
+                                    }
                                 }
                             }
                         }
@@ -1128,7 +1146,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.1.3"
+                    text: "warpman v1.1.4"
                     color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.25)
                     font.pixelSize: Style.fs(10)
                 }

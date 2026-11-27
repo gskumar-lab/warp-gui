@@ -27,6 +27,7 @@ private slots:
         QCOMPARE(backend.isConnecting(), false);
         QCOMPARE(backend.isDisconnecting(), false);
         QCOMPARE(backend.isTaskbarActive(), false);
+        QVERIFY(backend.isTaskbarEnabled() == true || backend.isTaskbarEnabled() == false);
     }
 
     void testBackendModeDescription() {

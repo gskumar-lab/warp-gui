@@ -149,13 +149,15 @@ void Backend::ensurePolkitRule() {
     }
 
     const QString ruleContent =
-        "// Allow members of wheel, sudo or admin to manage warp-svc.service without password prompts\n"
+        "// Allow members of wheel, sudo or admin to manage warp-svc and warp-taskbar services without password prompts\n"
         "polkit.addRule(function(action, subject) {\n"
         "    if ((action.id == \"org.freedesktop.systemd1.manage-units\" ||\n"
         "         action.id == \"org.freedesktop.systemd1.manage-unit-files\") &&\n"
         "        (action.lookup(\"unit\") == \"warp-svc.service\" ||\n"
         "         action.lookup(\"unit\") == \"warp-svc\" ||\n"
-        "         (action.lookup(\"files\") && action.lookup(\"files\").indexOf(\"warp-svc\") >= 0)) &&\n"
+        "         action.lookup(\"unit\") == \"warp-taskbar.service\" ||\n"
+        "         action.lookup(\"unit\") == \"warp-taskbar\" ||\n"
+        "         (action.lookup(\"files\") && (action.lookup(\"files\").indexOf(\"warp-svc\") >= 0 || action.lookup(\"files\").indexOf(\"warp-taskbar\") >= 0))) &&\n"
         "        (subject.isInGroup(\"wheel\") || subject.isInGroup(\"sudo\") || subject.isInGroup(\"admin\"))) {\n"
         "        return polkit.Result.YES;\n"
         "    }\n"
@@ -177,13 +179,15 @@ bool Backend::requestPolkitAuthorization() {
     emit sudoAuthFailedChanged();
 
     const QString ruleContent =
-        "// Allow members of wheel, sudo or admin to manage warp-svc.service without password prompts\n"
+        "// Allow members of wheel, sudo or admin to manage warp-svc and warp-taskbar services without password prompts\n"
         "polkit.addRule(function(action, subject) {\n"
         "    if ((action.id == \"org.freedesktop.systemd1.manage-units\" ||\n"
         "         action.id == \"org.freedesktop.systemd1.manage-unit-files\") &&\n"
         "        (action.lookup(\"unit\") == \"warp-svc.service\" ||\n"
         "         action.lookup(\"unit\") == \"warp-svc\" ||\n"
-        "         (action.lookup(\"files\") && action.lookup(\"files\").indexOf(\"warp-svc\") >= 0)) &&\n"
+        "         action.lookup(\"unit\") == \"warp-taskbar.service\" ||\n"
+        "         action.lookup(\"unit\") == \"warp-taskbar\" ||\n"
+        "         (action.lookup(\"files\") && (action.lookup(\"files\").indexOf(\"warp-svc\") >= 0 || action.lookup(\"files\").indexOf(\"warp-taskbar\") >= 0))) &&\n"
         "        (subject.isInGroup(\"wheel\") || subject.isInGroup(\"sudo\") || subject.isInGroup(\"admin\"))) {\n"
         "        return polkit.Result.YES;\n"
         "    }\n"
@@ -593,6 +597,7 @@ void Backend::refreshStatus() {
     if (!m_isInstalled) {
         m_isServiceActive = false;
         m_isTaskbarActive = false;
+        m_isTaskbarEnabled = false;
         m_isRegistered = false;
         m_isConnected = false;
         m_connectionState = "uninstalled";
@@ -621,6 +626,12 @@ void Backend::refreshStatus() {
         taskbarSvcProc.waitForFinished(1000);
         m_isTaskbarActive = (taskbarSvcProc.exitCode() == 0);
     }
+
+    // Check if warp-taskbar is enabled to start automatically on login
+    QProcess taskbarEnabledProc;
+    taskbarEnabledProc.start("systemctl", {"--user", "is-enabled", "--quiet", "warp-taskbar"});
+    taskbarEnabledProc.waitForFinished(1000);
+    m_isTaskbarEnabled = (taskbarEnabledProc.exitCode() == 0);
 
     if (!m_isServiceActive) {
         m_isConnected = false;
@@ -741,9 +752,30 @@ void Backend::startService() {
 }
 
 void Backend::stopWarpTaskbar() {
+    // 1. Tell systemd to stop the user unit
     executeCommand("systemctl", {"--user", "stop", "warp-taskbar"});
+
+    // 2. Mask in user scope so systemd will never auto-restart or boot-start it,
+    // which overrides any global enablement in /etc/systemd/user
+    executeCommand("systemctl", {"--user", "mask", "--now", "warp-taskbar"});
+    executeCommand("systemctl", {"--user", "disable", "--now", "warp-taskbar"});
+
+    // 3. Attempt global disable only if non-interactive sudo is available (never prompt via pkexec)
+    QProcess globalProc;
+    globalProc.start("sudo", {"-n", "systemctl", "--global", "disable", "--now", "warp-taskbar"});
+    globalProc.waitForFinished(1000);
+
+    // 4. Terminate lingering taskbar processes and crashpad telemetry handler
     executeCommand("pkill", {"-x", "warp-taskbar"});
     executeCommand("pkill", {"-f", "/usr/lib/warp/lib/crashpad_handler"});
+
+    refreshStatus();
+}
+
+void Backend::enableWarpTaskbar() {
+    executeCommand("systemctl", {"--user", "unmask", "warp-taskbar"});
+    executeCommand("systemctl", {"--user", "enable", "--now", "warp-taskbar"});
+    refreshStatus();
 }
 
 void Backend::stopService() {
@@ -909,8 +941,7 @@ void Backend::shutdownAndQuit() {
         runPrivileged("systemctl", {"disable", "--now", "warp-svc"});
     }
 
-    // Stop and disable user desktop taskbar service and kill lingering processes
-    executeCommand("systemctl", {"--user", "disable", "--now", "warp-taskbar"});
+    // Stop, mask, and disable user desktop taskbar service and kill lingering processes
     stopWarpTaskbar();
 
     stopSudoHold();

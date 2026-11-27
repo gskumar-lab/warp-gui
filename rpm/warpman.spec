@@ -1,5 +1,5 @@
 Name:           warpman
-Version:        1.1.3
+Version:        1.1.4
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -42,6 +42,12 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Fri Nov 27 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.4-1
+- Permanently suppress warp-taskbar autostart and restart loops via user unit masking
+- Eliminate multiple redundant elevation prompts by removing pkexec on user-level services
+- Add live taskbar autostart detection (isTaskbarEnabled) and interactive toggle controls
+- Add clean unprivileged 'Quit Warpman' tray action alongside full daemon shutdown
+
 * Thu Nov 26 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.3-1
 - Include warp-taskbar user service and process in service stopping and shutdown
 - Integrate turnkey Omarchy theming design system from ~/Work/theming

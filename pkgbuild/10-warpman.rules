@@ -1,10 +1,12 @@
-// Allow members of wheel, sudo or admin to manage warp-svc.service without password prompts
+// Allow members of wheel, sudo or admin to manage warp-svc and warp-taskbar services without password prompts
 polkit.addRule(function(action, subject) {
     if ((action.id == "org.freedesktop.systemd1.manage-units" ||
          action.id == "org.freedesktop.systemd1.manage-unit-files") &&
         (action.lookup("unit") == "warp-svc.service" ||
          action.lookup("unit") == "warp-svc" ||
-         (action.lookup("files") && action.lookup("files").indexOf("warp-svc") >= 0)) &&
+         action.lookup("unit") == "warp-taskbar.service" ||
+         action.lookup("unit") == "warp-taskbar" ||
+         (action.lookup("files") && (action.lookup("files").indexOf("warp-svc") >= 0 || action.lookup("files").indexOf("warp-taskbar") >= 0))) &&
         (subject.isInGroup("wheel") || subject.isInGroup("sudo") || subject.isInGroup("admin"))) {
         return polkit.Result.YES;
     }
