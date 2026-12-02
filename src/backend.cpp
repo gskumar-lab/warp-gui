@@ -908,9 +908,9 @@ void Backend::registerWarp() {
         startService();
     }
 
-    // Auto-confirm terms of service prompt with --accept-tos or piped confirmation
+    // Auto-confirm terms of service prompt with --accept-tos or piped 'Y' confirmation
     QProcess proc;
-    proc.start("bash", {"-c", "warp-cli --accept-tos registration new 2>&1 || printf 'y\\nyes\\n' | warp-cli registration new 2>&1 || yes | warp-cli registration new 2>&1"});
+    proc.start("bash", {"-c", "warp-cli --accept-tos registration new 2>&1 || printf 'Y\\n' | warp-cli registration new 2>&1 || yes Y | warp-cli registration new 2>&1"});
     proc.waitForFinished(15000);
     QString out = QString::fromUtf8(proc.readAllStandardOutput() + proc.readAllStandardError()).trimmed();
 

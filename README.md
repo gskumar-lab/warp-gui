@@ -153,6 +153,25 @@ sudo zypper install build/rpmbuild/RPMS/*/*.rpm
 
 ---
 
+## Post-Installation (Mandatory): Register Cloudflare WARP
+
+After installing `cloudflare-warp` (or `cloudflare-mesh`), you **must** register the client once before connecting:
+
+1. Ensure the background daemon is running (required on Arch Linux and if not auto-started):
+   ```bash
+   sudo systemctl enable --now warp-svc
+   ```
+2. Register the client and enter **`Y`** when prompted to accept the Terms of Service:
+   ```bash
+   warp-cli registration new
+   ```
+   Or non-interactively:
+   ```bash
+   printf 'Y\n' | warp-cli registration new
+   ```
+
+> `./bin/install` will also run this registration automatically if `warp-cli` and `warp-svc` are already present and active on your system.
+
 ## Launching
 Launch **Cloudflare WARP Manager** from your application menu, or run:
 ```bash

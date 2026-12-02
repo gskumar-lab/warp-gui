@@ -129,3 +129,19 @@ else
     fi
     echo "==> Warpman installed successfully to /usr/local/bin/warpman"
 fi
+
+# Mandatory post-installation WARP client registration (accepts prompt with 'Y')
+if command -v warp-cli >/dev/null 2>&1; then
+    if ! systemctl is-active --quiet warp-svc 2>/dev/null; then
+        echo "==> Starting warp-svc daemon..."
+        sudo systemctl enable --now warp-svc || true
+    fi
+    if systemctl is-active --quiet warp-svc 2>/dev/null; then
+        if warp-cli registration show 2>&1 | grep -qiE "Missing registration|No registration"; then
+            echo "==> Registering Cloudflare WARP client (sending 'Y')..."
+            printf 'Y\n' | warp-cli registration new || true
+        fi
+    fi
+else
+    echo "==> Note: Install cloudflare-warp and then run: printf 'Y\n' | warp-cli registration new"
+fi
