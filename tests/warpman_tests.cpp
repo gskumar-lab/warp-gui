@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QStandardPaths>
 
 #include "backend.h"
 #include "settings.h"
@@ -12,7 +13,16 @@
 class WarpmanTests : public QObject {
     Q_OBJECT
 
+private:
+    QTemporaryDir m_configDir;
+
 private slots:
+    void initTestCase() {
+        QVERIFY(m_configDir.isValid());
+        QStandardPaths::setTestModeEnabled(true);
+        qputenv("XDG_CONFIG_HOME", m_configDir.path().toUtf8());
+    }
+
     void testBackendInitialState() {
         Backend backend;
         QVERIFY(!backend.availableModes().isEmpty());

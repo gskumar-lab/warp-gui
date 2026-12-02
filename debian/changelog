@@ -1,5 +1,6 @@
-warpman (1.1.4-1) unstable; urgency=medium
+cloudflare-warp-gui (1.1.4-1) unstable; urgency=medium
 
+  * Rename package to cloudflare-warp-gui.
   * Permanently suppress warp-taskbar autostart and restart loops via user unit masking.
   * Eliminate multiple redundant elevation prompts by removing pkexec on user-level services.
   * Add live taskbar autostart detection (isTaskbarEnabled) and interactive toggle controls.

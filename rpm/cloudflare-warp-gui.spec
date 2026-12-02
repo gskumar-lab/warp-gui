@@ -1,10 +1,10 @@
-Name:           warpman
+Name:           cloudflare-warp-gui
 Version:        1.1.4
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
 License:        MIT
-URL:            https://github.com/gskumar/warpman
+URL:            https://github.com/gskumar-lab/warp-gui
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  gcc-c++
@@ -15,6 +15,8 @@ BuildRequires:  qt6-qtdeclarative-devel
 Requires:       qt6-qtbase
 Requires:       qt6-qtdeclarative
 Requires:       cloudflare-warp
+Provides:       warpman = %{version}-%{release}
+Obsoletes:      warpman < %{version}-%{release}
 
 %description
 A fast, keyboard-driven desktop manager for Cloudflare WARP on Linux.
@@ -25,20 +27,24 @@ the background daemon.
 %setup -q
 
 %build
-qmake6 %{name}.pro
+mkdir -p build
+cd build
+qmake6 ../warpman.pro PREFIX=%{_prefix}
 %make_build
 
 %install
 rm -rf $RPM_BUILD_ROOT
-install -Dm755 build/%{name} %{buildroot}%{_bindir}/%{name}
-install -Dm644 pkgbuild/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
-install -Dm644 pkgbuild/%{name}.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+install -Dm755 build/warpman %{buildroot}%{_bindir}/warpman
+install -Dm644 pkgbuild/warpman.desktop %{buildroot}%{_datadir}/applications/warpman.desktop
+install -Dm644 pkgbuild/warpman.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/warpman.svg
 install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %files
-%{_bindir}/%{name}
-%{_datadir}/applications/%{name}.desktop
-%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+%license LICENSE
+%doc README.md
+%{_bindir}/warpman
+%{_datadir}/applications/warpman.desktop
+%{_datadir}/icons/hicolor/scalable/apps/warpman.svg
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog

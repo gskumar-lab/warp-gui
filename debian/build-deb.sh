@@ -7,7 +7,7 @@ PKG_VER="1.1.4"
 ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
 if [ "$ARCH" = "x86_64" ]; then ARCH="amd64"; fi
 
-TARGET_DIR="$ROOT_DIR/build/debian/warpman_${PKG_VER}_${ARCH}"
+TARGET_DIR="$ROOT_DIR/build/debian/cloudflare-warp-gui_${PKG_VER}_${ARCH}"
 rm -rf "$TARGET_DIR"
 mkdir -p "$TARGET_DIR/DEBIAN"
 mkdir -p "$TARGET_DIR/usr/bin"
@@ -26,16 +26,19 @@ install -m644 "$ROOT_DIR/pkgbuild/10-warpman.rules" "$TARGET_DIR/usr/share/polki
 
 # Write control file
 cat <<EOF > "$TARGET_DIR/DEBIAN/control"
-Package: warpman
+Package: cloudflare-warp-gui
 Version: ${PKG_VER}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: SanthoshKumar G <gskumar25792@gmail.com>
 Depends: libc6, libqt6core6, libqt6gui6, libqt6quick6, libqt6quickcontrols2-6, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts
+Provides: warpman
+Conflicts: warpman
+Replaces: warpman
 Description: Desktop manager for Cloudflare WARP
  A fast, keyboard-driven desktop manager for Cloudflare WARP on Linux.
 EOF
 
-dpkg-deb --build --root-owner-group "$TARGET_DIR" "$ROOT_DIR/build/warpman_${PKG_VER}_${ARCH}.deb"
-echo "Generated: $ROOT_DIR/build/warpman_${PKG_VER}_${ARCH}.deb"
+dpkg-deb --build --root-owner-group "$TARGET_DIR" "$ROOT_DIR/build/cloudflare-warp-gui_${PKG_VER}_${ARCH}.deb"
+echo "Generated: $ROOT_DIR/build/cloudflare-warp-gui_${PKG_VER}_${ARCH}.deb"

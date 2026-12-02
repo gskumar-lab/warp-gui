@@ -4,8 +4,16 @@ Makefile*
 *.o
 moc_*
 qrc_*
+*.pro.user*
 *.pkg.tar.*
 pkgbuild/pkg/
 pkgbuild/src/
 *.deb
 *.rpm
+debian/.debhelper/
+debian/files
+debian/*.substvars
+debian/*.debhelper.log
+debian/cloudflare-warp-gui/
+debian/warpman/
+.DS_Store

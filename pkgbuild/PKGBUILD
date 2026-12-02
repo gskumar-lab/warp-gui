@@ -1,11 +1,15 @@
-pkgname=warpman
+pkgname=cloudflare-warp-gui
 pkgver=1.1.4
 pkgrel=1
 pkgdesc='Desktop manager for Cloudflare WARP'
 arch=('x86_64' 'aarch64')
+url='https://github.com/gskumar-lab/warp-gui'
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'xdg-desktop-portal')
 makedepends=('gcc' 'make' 'qt6-base')
+provides=('warpman')
+conflicts=('warpman')
+replaces=('warpman')
 source=()
 sha256sums=()
 
@@ -20,4 +24,5 @@ package() {
   install -Dm644 "$startdir/warpman.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/warpman.svg"
   install -Dm644 "$startdir/warpman.desktop" "$pkgdir/usr/share/applications/warpman.desktop"
   install -Dm644 "$startdir/10-warpman.rules" "$pkgdir/usr/share/polkit-1/rules.d/10-warpman.rules"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
