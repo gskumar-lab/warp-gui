@@ -21,7 +21,6 @@ ApplicationWindow {
     Material.primary: theme.accent
     Material.foreground: theme.foreground
     Material.background: theme.panel
-    Material.roundedScale: theme.radius
 
     // Dialog state
     readonly property bool dialogOpen: sudoGateDialog.visible || installDialog.visible
