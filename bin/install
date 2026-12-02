@@ -137,9 +137,18 @@ if command -v warp-cli >/dev/null 2>&1; then
         sudo systemctl enable --now warp-svc || true
     fi
     if systemctl is-active --quiet warp-svc 2>/dev/null; then
-        if warp-cli registration show 2>&1 | grep -qiE "Missing registration|No registration"; then
-            echo "==> Registering Cloudflare WARP client (sending 'Y')..."
-            printf 'Y\n' | warp-cli registration new || true
+        # Wait briefly for warp-svc IPC socket to become ready after startup
+        for _ in $(seq 1 10); do
+            if ! warp-cli registration show 2>&1 | grep -qi "Unable to connect"; then
+                break
+            fi
+            sleep 1
+        done
+        if ! warp-cli registration show >/dev/null 2>&1; then
+            echo "==> Registering Cloudflare WARP client (warp-cli registration new)..."
+            printf 'Y\n' | warp-cli registration new || warp-cli --accept-tos registration new || true
+        else
+            echo "==> Cloudflare WARP client is already registered."
         fi
     fi
 else
