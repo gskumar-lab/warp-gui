@@ -48,7 +48,7 @@ elif [[ "$distro" =~ ^(debian|ubuntu|linuxmint|pop|elementary|zorin|kali|neon)$ 
 
     echo "==> Building and installing .deb package..."
     "$PROJECT_DIR/debian/build-deb.sh"
-    PKG_VER="1.1.4"
+    PKG_VER="1.1.5"
     ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
     if [ "$ARCH" = "x86_64" ]; then ARCH="amd64"; fi
     DEB_FILE="$PROJECT_DIR/build/cloudflare-warp-gui_${PKG_VER}_${ARCH}.deb"

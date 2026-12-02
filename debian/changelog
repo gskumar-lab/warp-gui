@@ -1,3 +1,12 @@
+cloudflare-warp-gui (1.1.5-1) unstable; urgency=medium
+
+  * Rename Linux packages to cloudflare-warp-gui and add GitHub Actions CI.
+  * Auto-install Qt 6 dependencies and complete QML runtime modules in bin/install.
+  * Remove Qt 6.5+ Material.roundedScale property for Qt 6.2/6.4 compatibility.
+  * Document official pkg.cloudflareclient.com setup and add interactive warp-cli registration in bin/install.
+
+ -- SanthoshKumar G <gskumar25792@gmail.com>  Wed, 02 Dec 2026 16:10:00 +0530
+
 cloudflare-warp-gui (1.1.4-1) unstable; urgency=medium
 
   * Rename package to cloudflare-warp-gui.

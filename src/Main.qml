@@ -1145,7 +1145,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "warpman v1.1.4"
+                    text: "warpman v1.1.5"
                     color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.25)
                     font.pixelSize: Style.fs(10)
                 }

@@ -1,5 +1,5 @@
 Name:           cloudflare-warp-gui
-Version:        1.1.4
+Version:        1.1.5
 Release:        1%{?dist}
 Summary:        Desktop manager for Cloudflare WARP
 
@@ -48,6 +48,12 @@ install -Dm644 pkgbuild/10-warpman.rules %{buildroot}%{_datadir}/polkit-1/rules.
 %{_datadir}/polkit-1/rules.d/10-warpman.rules
 
 %changelog
+* Wed Dec 02 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.5-1
+- Rename Linux packages to cloudflare-warp-gui and add GitHub Actions CI
+- Auto-install Qt 6 dependencies and complete QML runtime modules in bin/install
+- Remove Qt 6.5+ Material.roundedScale property for Qt 6.2/6.4 compatibility
+- Document official pkg.cloudflareclient.com setup and add interactive warp-cli registration in bin/install
+
 * Fri Nov 27 2026 SanthoshKumar G <gskumar25792@gmail.com> - 1.1.4-1
 - Permanently suppress warp-taskbar autostart and restart loops via user unit masking
 - Eliminate multiple redundant elevation prompts by removing pkexec on user-level services
