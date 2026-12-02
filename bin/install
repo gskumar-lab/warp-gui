@@ -137,14 +137,21 @@ if command -v warp-cli >/dev/null 2>&1; then
         sudo systemctl enable --now warp-svc || true
     fi
     if systemctl is-active --quiet warp-svc 2>/dev/null; then
-        # Wait briefly for warp-svc IPC socket to become ready after startup
-        for _ in $(seq 1 10); do
-            if ! warp-cli registration show 2>&1 | grep -qi "Unable to connect"; then
+        echo "==> Waiting for warp-svc daemon to be ready..."
+        warp_ready=false
+        for _ in $(seq 1 20); do
+            reg_out="$(warp-cli registration show 2>&1 || true)"
+            if [[ ! "$reg_out" =~ [Uu]nable\ to\ connect ]]; then
+                warp_ready=true
                 break
             fi
             sleep 1
         done
-        if ! warp-cli registration show >/dev/null 2>&1; then
+
+        if [ "$warp_ready" != true ]; then
+            echo "==> Warning: warp-svc did not become ready in time."
+            echo "    Run manually once ready: warp-cli registration new (enter 'Y' when prompted)"
+        elif ! warp-cli registration show >/dev/null 2>&1; then
             echo "==> Registering Cloudflare WARP client (enter 'Y' when prompted)..."
             if [ -t 0 ]; then
                 warp-cli registration new || true
