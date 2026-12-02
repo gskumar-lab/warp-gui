@@ -28,6 +28,8 @@ jobs:
             qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates \
+            qml6-module-qtqml-models \
+            qml6-module-qtqml-workerscript \
             qml6-module-qt-labs-platform \
             libgl1-mesa-dev \
             libxkbcommon-dev
@@ -38,10 +40,39 @@ jobs:
       - name: Run tests
         run: ./bin/test
 
-      - name: Build and verify Debian package
+      - name: Build Debian package
         run: |
           ./debian/build-deb.sh
           DEB_PATH=$(ls build/cloudflare-warp-gui_*.deb)
           dpkg-deb -I "$DEB_PATH"
           dpkg-deb -c "$DEB_PATH"
+
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-warp-gui-deb
+          path: build/cloudflare-warp-gui_*.deb
+
+  verify-deb-runtime:
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download Debian package
+        uses: actions/download-artifact@v4
+        with:
+          name: cloudflare-warp-gui-deb
+
+      - name: Install .deb and verify QML runtime startup
+        run: |
+          sudo apt-get update
+          DEB_PATH=$(ls cloudflare-warp-gui_*.deb)
           sudo apt-get install -y "./$DEB_PATH"
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 3 /usr/bin/warpman
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then
+            echo "warpman exited unexpectedly with status $rc"
+            exit 1
+          fi

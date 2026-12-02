@@ -29,7 +29,7 @@ cd warp-gui
 ./bin/install
 ```
 
-`./bin/install` will automatically install the required Qt 6 development and QML runtime packages (`g++`, `make`, `qmake6`, `qt6-base-dev`, `qt6-declarative-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-window`, `qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`, `qml6-module-qtquick-templates`, `qml6-module-qt-labs-platform`, `libxkbcommon-dev`) before building and installing the `.deb` package.
+`./bin/install` will automatically install the required Qt 6 development and QML runtime packages (`g++`, `make`, `qmake6`, `qt6-base-dev`, `qt6-declarative-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-window`, `qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`, `qml6-module-qtquick-templates`, `qml6-module-qtqml-models`, `qml6-module-qtqml-workerscript`, `qml6-module-qt-labs-platform`, `libxkbcommon-dev`) before building and installing the `.deb` package.
 
 > **Note:** Installing `qmake6` alone is not sufficient — `qt6-base-dev` (provides `core`, `gui`, `dbus`, `widgets`) and `qt6-declarative-dev` (provides `qml`, `quick`, `quickcontrols2`) are both required to avoid `Project ERROR: Unknown module(s) in QT` errors.
 
@@ -46,7 +46,8 @@ sudo apt-get install -y \
   git g++ make qmake6 qt6-base-dev qt6-declarative-dev \
   qml6-module-qtquick qml6-module-qtquick-window \
   qml6-module-qtquick-controls qml6-module-qtquick-layouts \
-  qml6-module-qtquick-templates qml6-module-qt-labs-platform \
+  qml6-module-qtquick-templates qml6-module-qtqml-models \
+  qml6-module-qtqml-workerscript qml6-module-qt-labs-platform \
   libxkbcommon-dev
 
 ./debian/build-deb.sh

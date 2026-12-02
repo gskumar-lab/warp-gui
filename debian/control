@@ -7,7 +7,7 @@ Standards-Version: 4.6.2
 
 Package: cloudflare-warp-gui
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qt-labs-platform
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qt-labs-platform
 Provides: warpman
 Conflicts: warpman
 Replaces: warpman

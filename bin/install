@@ -29,6 +29,8 @@ elif [[ "$distro" =~ ^(debian|ubuntu|linuxmint|pop|elementary|zorin|kali|neon)$ 
         qml6-module-qtquick-controls
         qml6-module-qtquick-layouts
         qml6-module-qtquick-templates
+        qml6-module-qtqml-models
+        qml6-module-qtqml-workerscript
         qml6-module-qt-labs-platform
         libxkbcommon-dev
     )
