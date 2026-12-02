@@ -4,10 +4,31 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$PROJECT_DIR/build"
 
+find_qmake6() {
+    for cmd in qmake6 qmake-qt6 /usr/lib/qt6/bin/qmake /usr/lib64/qt6/bin/qmake; do
+        if command -v "$cmd" >/dev/null 2>&1; then
+            command -v "$cmd"
+            return 0
+        elif [ -x "$cmd" ]; then
+            echo "$cmd"
+            return 0
+        fi
+    done
+    return 1
+}
+
+QMAKE_BIN="$(find_qmake6)" || {
+    echo "Error: qmake6 not found. Install Qt 6 development packages (e.g. qt6-base-dev qt6-declarative-dev qmake6 on Debian/Ubuntu/Mint, qt6-qtbase-devel on Fedora, or qt6-base on Arch)." >&2
+    exit 1
+}
+
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 
-qmake6 "$PROJECT_DIR/warpman.pro"
+# Clear cached stash so newly installed Qt 6 modules are always detected cleanly
+rm -f "$BUILD_DIR/.qmake.stash"
+
+"$QMAKE_BIN" "$PROJECT_DIR/warpman.pro"
 make -j"$(nproc)"
 
 echo "Successfully built warpman at: $BUILD_DIR/warpman"

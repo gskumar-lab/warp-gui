@@ -3,9 +3,6 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Build latest binary first
-"$PROJECT_DIR/bin/build"
-
 # Detect distribution family
 distro=""
 distro_like=""
@@ -16,11 +13,38 @@ if [ -f /etc/os-release ]; then
 fi
 
 if [[ "$distro" == *"arch"* || "$distro_like" == *"arch"* || -f /etc/arch-release ]] && command -v makepkg >/dev/null 2>&1; then
-    echo "==> Arch-based distribution detected. Installing via makepkg..."
+    echo "==> Arch-based distribution detected. Installing dependencies and package via makepkg..."
     cd "$PROJECT_DIR/pkgbuild"
     makepkg -fsi "$@"
-elif [[ "$distro" =~ ^(debian|ubuntu|linuxmint|pop|elementary|zorin|kali)$ || "$distro_like" =~ (debian|ubuntu) || -f /etc/debian_version ]] && command -v dpkg-deb >/dev/null 2>&1; then
-    echo "==> Debian/Ubuntu-based distribution detected. Building and installing .deb package..."
+elif [[ "$distro" =~ ^(debian|ubuntu|linuxmint|pop|elementary|zorin|kali|neon)$ || "$distro_like" =~ (debian|ubuntu) || -f /etc/debian_version ]] && command -v dpkg-deb >/dev/null 2>&1; then
+    echo "==> Debian/Ubuntu/Mint-based distribution detected."
+    DEB_DEPS=(
+        g++
+        make
+        qmake6
+        qt6-base-dev
+        qt6-declarative-dev
+        qml6-module-qtquick
+        qml6-module-qtquick-window
+        qml6-module-qtquick-controls
+        qml6-module-qtquick-layouts
+        qml6-module-qtquick-templates
+        qml6-module-qt-labs-platform
+        libxkbcommon-dev
+    )
+    MISSING_DEPS=()
+    for pkg in "${DEB_DEPS[@]}"; do
+        if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+            MISSING_DEPS+=("$pkg")
+        fi
+    done
+    if [ "${#MISSING_DEPS[@]}" -gt 0 ]; then
+        echo "==> Installing missing build/runtime dependencies: ${MISSING_DEPS[*]}"
+        sudo apt-get update
+        sudo apt-get install -y "${MISSING_DEPS[@]}"
+    fi
+
+    echo "==> Building and installing .deb package..."
     "$PROJECT_DIR/debian/build-deb.sh"
     PKG_VER="1.1.4"
     ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
@@ -34,20 +58,63 @@ elif [[ "$distro" =~ ^(debian|ubuntu|linuxmint|pop|elementary|zorin|kali)$ || "$
         fi
         echo "==> cloudflare-warp-gui Debian package installed successfully."
     fi
-elif [[ "$distro" =~ ^(fedora|rhel|centos|rocky|almalinux)$ || "$distro_like" =~ (fedora|rhel) || -f /etc/fedora-release || -f /etc/redhat-release ]] && command -v rpmbuild >/dev/null 2>&1; then
-    echo "==> Fedora/RHEL-based distribution detected. Building and installing RPM..."
+elif [[ "$distro" =~ ^(fedora|rhel|centos|rocky|almalinux)$ || "$distro_like" =~ (fedora|rhel) || -f /etc/fedora-release || -f /etc/redhat-release ]] && command -v dnf >/dev/null 2>&1; then
+    echo "==> Fedora/RHEL-based distribution detected."
+    RPM_DEPS=(
+        gcc-c++
+        make
+        rpm-build
+        qt6-qtbase-devel
+        qt6-qtdeclarative-devel
+    )
+    MISSING_DEPS=()
+    for pkg in "${RPM_DEPS[@]}"; do
+        if ! rpm -q "$pkg" >/dev/null 2>&1; then
+            MISSING_DEPS+=("$pkg")
+        fi
+    done
+    if [ "${#MISSING_DEPS[@]}" -gt 0 ]; then
+        echo "==> Installing missing build/runtime dependencies: ${MISSING_DEPS[*]}"
+        sudo dnf install -y "${MISSING_DEPS[@]}"
+    fi
+
+    echo "==> Building and installing RPM..."
     "$PROJECT_DIR/rpm/build-rpm.sh"
     RPM_FILE=$(find "$PROJECT_DIR/build/rpmbuild/RPMS" -name "*.rpm" 2>/dev/null | head -n 1)
     if [ -n "$RPM_FILE" ]; then
-        if command -v dnf >/dev/null 2>&1; then
-            sudo dnf install -y "$RPM_FILE"
-        else
-            sudo rpm -Uvh --replacepkgs "$RPM_FILE"
+        sudo dnf install -y "$RPM_FILE"
+        echo "==> cloudflare-warp-gui RPM package installed successfully."
+    fi
+elif [[ "$distro" == *"suse"* || "$distro_like" == *"suse"* || -f /etc/SuSE-release ]] && command -v zypper >/dev/null 2>&1; then
+    echo "==> openSUSE/SUSE-based distribution detected."
+    SUSE_DEPS=(
+        gcc-c++
+        make
+        rpm-build
+        qt6-base-devel
+        qt6-declarative-devel
+    )
+    MISSING_DEPS=()
+    for pkg in "${SUSE_DEPS[@]}"; do
+        if ! rpm -q "$pkg" >/dev/null 2>&1; then
+            MISSING_DEPS+=("$pkg")
         fi
+    done
+    if [ "${#MISSING_DEPS[@]}" -gt 0 ]; then
+        echo "==> Installing missing build/runtime dependencies: ${MISSING_DEPS[*]}"
+        sudo zypper install -y "${MISSING_DEPS[@]}"
+    fi
+
+    echo "==> Building and installing RPM..."
+    "$PROJECT_DIR/rpm/build-rpm.sh"
+    RPM_FILE=$(find "$PROJECT_DIR/build/rpmbuild/RPMS" -name "*.rpm" 2>/dev/null | head -n 1)
+    if [ -n "$RPM_FILE" ]; then
+        sudo zypper install -y --allow-unsigned-rpm "$RPM_FILE"
         echo "==> cloudflare-warp-gui RPM package installed successfully."
     fi
 else
-    echo "==> Installing Warpman directly into system (/usr/local)..."
+    echo "==> Building and installing Warpman directly into system (/usr/local)..."
+    "$PROJECT_DIR/bin/build"
     sudo install -Dm755 "$PROJECT_DIR/build/warpman" /usr/local/bin/warpman
     sudo install -Dm644 "$PROJECT_DIR/pkgbuild/warpman.desktop" /usr/local/share/applications/warpman.desktop
     sudo install -Dm644 "$PROJECT_DIR/pkgbuild/warpman.svg" /usr/local/share/icons/hicolor/scalable/apps/warpman.svg

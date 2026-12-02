@@ -12,120 +12,111 @@ A fast, keyboard-driven desktop GUI manager for Cloudflare WARP (`warp-cli` / `w
 - System tray integration and desktop notifications
 - Live Omarchy / Hyprland system theming with WCAG AA contrast and dynamic UI zooming
 - Keyboard-driven navigation and shortcuts overlay (`?`)
-- Cross-distribution packaging support (Arch, Debian, Ubuntu, Fedora, RHEL, openSUSE)
+- Cross-distribution packaging support (Arch, Debian, Ubuntu, Linux Mint, Fedora, RHEL, openSUSE)
 
 ---
 
 ## Easy Install (All Distributions)
 
-Every distribution needs **Qt 6** (build + QML runtime) and the **Cloudflare WARP client** (`cloudflare-warp` / `warp-cli`). Once dependencies are installed, clone this repository and run the universal installer `./bin/install`:
+`./bin/install` automatically detects your distribution, installs any missing Qt 6 build/runtime dependencies, builds `warpman`, creates the native package (`.pkg.tar.zst`, `.deb`, or `.rpm`), and installs it.
 
+### 1. Debian / Ubuntu / Linux Mint / Pop!_OS
+Install `git` (if not already installed), clone the repo, and run `./bin/install`:
 ```bash
+sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/gskumar-lab/warp-gui.git
 cd warp-gui
 ./bin/install
 ```
 
-`./bin/install` builds `warpman`, detects your distribution, builds the native package (`.pkg.tar.zst`, `.deb`, or `.rpm`), and installs it (falling back to `/usr/local` on other distributions).
+`./bin/install` will automatically install the required Qt 6 development and QML runtime packages (`g++`, `make`, `qmake6`, `qt6-base-dev`, `qt6-declarative-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-window`, `qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`, `qml6-module-qtquick-templates`, `qml6-module-qt-labs-platform`, `libxkbcommon-dev`) before building and installing the `.deb` package.
 
-### 1. Arch Linux / Omarchy / Manjaro / EndeavourOS
-1. **Install build and runtime dependencies**:
-   ```bash
-   sudo pacman -S --needed base-devel qt6-base qt6-declarative qt6-wayland xdg-desktop-portal
-   ```
-2. **Install Cloudflare WARP client (AUR)**:
-   ```bash
-   yay -S cloudflare-warp-bin
-   # or: paru -S cloudflare-warp-bin
-   ```
-3. **Build and install `cloudflare-warp-gui`**:
-   ```bash
-   git clone https://github.com/gskumar-lab/warp-gui.git
-   cd warp-gui
-   ./bin/install
-   ```
-   <details>
-   <summary>Manual package build with makepkg</summary>
+> **Note:** Installing `qmake6` alone is not sufficient — `qt6-base-dev` (provides `core`, `gui`, `dbus`, `widgets`) and `qt6-declarative-dev` (provides `qml`, `quick`, `quickcontrols2`) are both required to avoid `Project ERROR: Unknown module(s) in QT` errors.
 
-   ```bash
-   cd pkgbuild && makepkg -fsi
-   ```
-   </details>
+- **Install Cloudflare WARP client** (requires [Cloudflare's Linux repository](https://pkg.cloudflareclient.com/)):
+  ```bash
+  sudo apt-get install -y cloudflare-warp
+  ```
+<details>
+<summary>Manual dependency install & .deb build</summary>
 
-### 2. Debian / Ubuntu / Linux Mint / Pop!_OS
-1. **Install build and runtime dependencies**:
-   ```bash
-   sudo apt-get update
-   sudo apt-get install -y \
-     g++ make qmake6 qt6-base-dev qt6-declarative-dev \
-     qml6-module-qtquick qml6-module-qtquick-controls \
-     qml6-module-qtquick-layouts qml6-module-qtquick-templates \
-     libgl1-mesa-dev libxkbcommon-dev
-   ```
-2. **Install Cloudflare WARP client** (requires [Cloudflare's Linux repository](https://pkg.cloudflareclient.com/)):
-   ```bash
-   sudo apt-get install -y cloudflare-warp
-   ```
-3. **Build and install `cloudflare-warp-gui`**:
-   ```bash
-   git clone https://github.com/gskumar-lab/warp-gui.git
-   cd warp-gui
-   ./bin/install
-   ```
-   <details>
-   <summary>Manual .deb build options</summary>
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  git g++ make qmake6 qt6-base-dev qt6-declarative-dev \
+  qml6-module-qtquick qml6-module-qtquick-window \
+  qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+  qml6-module-qtquick-templates qml6-module-qt-labs-platform \
+  libxkbcommon-dev
 
-   ```bash
-   # Option A: Build helper script
-   ./debian/build-deb.sh
-   sudo apt install -y ./build/cloudflare-warp-gui_*.deb
+./debian/build-deb.sh
+sudo apt install -y ./build/cloudflare-warp-gui_*.deb
+# Or using debhelper: dpkg-buildpackage -us -uc -b
+```
+</details>
 
-   # Option B: Debhelper / dpkg-buildpackage (requires debhelper)
-   dpkg-buildpackage -us -uc -b
-   ```
-   </details>
+### 2. Arch Linux / Omarchy / Manjaro / EndeavourOS
+```bash
+sudo pacman -S --needed git base-devel
+git clone https://github.com/gskumar-lab/warp-gui.git
+cd warp-gui
+./bin/install
+```
+- **Install Cloudflare WARP client (AUR)**:
+  ```bash
+  yay -S cloudflare-warp-bin
+  # or: paru -S cloudflare-warp-bin
+  ```
+<details>
+<summary>Manual dependency install & makepkg build</summary>
+
+```bash
+sudo pacman -S --needed base-devel qt6-base qt6-declarative qt6-wayland xdg-desktop-portal
+cd pkgbuild && makepkg -fsi
+```
+</details>
 
 ### 3. Fedora / RHEL / CentOS / Rocky Linux / AlmaLinux
-1. **Install build and runtime dependencies**:
-   ```bash
-   sudo dnf install -y gcc-c++ make rpm-build qt6-qtbase-devel qt6-qtdeclarative-devel
-   ```
-2. **Install Cloudflare WARP client** (requires [Cloudflare's Linux repository](https://pkg.cloudflareclient.com/)):
-   ```bash
-   sudo dnf install -y cloudflare-warp
-   ```
-3. **Build and install `cloudflare-warp-gui`**:
-   ```bash
-   git clone https://github.com/gskumar-lab/warp-gui.git
-   cd warp-gui
-   ./bin/install
-   ```
-   <details>
-   <summary>Manual .rpm build</summary>
+```bash
+sudo dnf install -y git
+git clone https://github.com/gskumar-lab/warp-gui.git
+cd warp-gui
+./bin/install
+```
+- **Install Cloudflare WARP client** (requires [Cloudflare's Linux repository](https://pkg.cloudflareclient.com/)):
+  ```bash
+  sudo dnf install -y cloudflare-warp
+  ```
+<details>
+<summary>Manual dependency install & .rpm build</summary>
 
-   ```bash
-   ./rpm/build-rpm.sh
-   sudo dnf install -y build/rpmbuild/RPMS/*/*.rpm
-   ```
-   </details>
+```bash
+sudo dnf install -y gcc-c++ make rpm-build qt6-qtbase-devel qt6-qtdeclarative-devel
+./rpm/build-rpm.sh
+sudo dnf install -y build/rpmbuild/RPMS/*/*.rpm
+```
+</details>
 
 ### 4. openSUSE / SUSE
-1. **Install build and runtime dependencies** (Qt 6 Base & Declarative devel + QML modules, C++17 compiler, `make`, and `rpm-build`):
-   ```bash
-   sudo zypper install -y gcc-c++ make rpm-build qt6-base-devel qt6-declarative-devel
-   ```
-2. **Install Cloudflare WARP client**:
-   ```bash
-   sudo zypper install cloudflare-warp
-   ```
-3. **Build and install `cloudflare-warp-gui`**:
-   ```bash
-   git clone https://github.com/gskumar-lab/warp-gui.git
-   cd warp-gui
-   ./rpm/build-rpm.sh
-   sudo zypper install build/rpmbuild/RPMS/*/*.rpm
-   ```
-   *(Or run `./bin/install` to install directly into `/usr/local`.)*
+```bash
+sudo zypper install -y git
+git clone https://github.com/gskumar-lab/warp-gui.git
+cd warp-gui
+./bin/install
+```
+- **Install Cloudflare WARP client**:
+  ```bash
+  sudo zypper install cloudflare-warp
+  ```
+<details>
+<summary>Manual dependency install & .rpm build</summary>
+
+```bash
+sudo zypper install -y gcc-c++ make rpm-build qt6-base-devel qt6-declarative-devel
+./rpm/build-rpm.sh
+sudo zypper install build/rpmbuild/RPMS/*/*.rpm
+```
+</details>
 
 ---
 
@@ -142,7 +133,7 @@ warpman
 ```
 
 ## Permissions & Polkit Rules
-All package configurations install `10-warpman.rules` to `/usr/share/polkit-1/rules.d/` so members of the `wheel`, `sudo`, or `admin` groups can manage the `warp-svc` background daemon without repeated password prompts.
+All package configurations install `10-warpman.rules` to `/usr/share/polkit-1/rules.d/` so that members of the `wheel`, `sudo`, or `admin` groups can manage the `warp-svc` background daemon without repeated password prompts.
 
 ## Keyboard Shortcuts
 - `Space` — Toggle WARP connection

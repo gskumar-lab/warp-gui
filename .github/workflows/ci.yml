@@ -24,9 +24,11 @@ jobs:
             qt6-base-dev \
             qt6-declarative-dev \
             qml6-module-qtquick \
+            qml6-module-qtquick-window \
             qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates \
+            qml6-module-qt-labs-platform \
             libgl1-mesa-dev \
             libxkbcommon-dev
 
@@ -36,9 +38,10 @@ jobs:
       - name: Run tests
         run: ./bin/test
 
-      - name: Build Debian package
+      - name: Build and verify Debian package
         run: |
           ./debian/build-deb.sh
           DEB_PATH=$(ls build/cloudflare-warp-gui_*.deb)
           dpkg-deb -I "$DEB_PATH"
           dpkg-deb -c "$DEB_PATH"
+          sudo apt-get install -y "./$DEB_PATH"
