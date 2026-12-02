@@ -18,25 +18,38 @@ A fast, keyboard-driven desktop GUI manager for Cloudflare WARP (`warp-cli` / `w
 
 ## Easy Install (All Distributions)
 
-`./bin/install` automatically detects your distribution, installs any missing Qt 6 build/runtime dependencies, builds `warpman`, creates the native package (`.pkg.tar.zst`, `.deb`, or `.rpm`), and installs it.
+Both the **Cloudflare WARP client** (`cloudflare-warp` / `warp-cli`) and **`cloudflare-warp-gui`** are needed. `./bin/install` automatically detects your distribution, installs any missing Qt 6 build/runtime dependencies, builds `warpman`, creates the native package (`.pkg.tar.zst`, `.deb`, or `.rpm`), and installs it.
+
+> **Tip (Headless WARP flavor):** Per [pkg.cloudflareclient.com](https://pkg.cloudflareclient.com/), starting with WARP `2026.9` you can install `cloudflare-mesh` instead of `cloudflare-warp` if you want only `warp-svc` + `warp-cli` without Cloudflare's built-in taskbar GUI.
 
 ### 1. Debian / Ubuntu / Linux Mint / Pop!_OS
-Install `git` (if not already installed), clone the repo, and run `./bin/install`:
-```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/gskumar-lab/warp-gui.git
-cd warp-gui
-./bin/install
-```
+1. **Install the Cloudflare WARP client** (via [pkg.cloudflareclient.com](https://pkg.cloudflareclient.com/)):
+   ```bash
+   sudo apt-get update && sudo apt-get install -y curl gpg lsb-release git
 
-`./bin/install` will automatically install the required Qt 6 development and QML runtime packages (`g++`, `make`, `qmake6`, `qt6-base-dev`, `qt6-declarative-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-window`, `qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`, `qml6-module-qtquick-templates`, `qml6-module-qtqml-models`, `qml6-module-qtqml-workerscript`, `qml6-module-qt-labs-platform`, `libxkbcommon-dev`) before building and installing the `.deb` package.
+   # Add Cloudflare GPG key
+   curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
 
-> **Note:** Installing `qmake6` alone is not sufficient — `qt6-base-dev` (provides `core`, `gui`, `dbus`, `widgets`) and `qt6-declarative-dev` (provides `qml`, `quick`, `quickcontrols2`) are both required to avoid `Project ERROR: Unknown module(s) in QT` errors.
+   # Add Cloudflare repository (uses UBUNTU_CODENAME on Mint/derivatives, VERSION_CODENAME on Ubuntu/Debian)
+   CODENAME=$(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME:-$(lsb_release -cs)}}")
+   echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ ${CODENAME} main" \
+     | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
 
-- **Install Cloudflare WARP client** (requires [Cloudflare's Linux repository](https://pkg.cloudflareclient.com/)):
-  ```bash
-  sudo apt-get install -y cloudflare-warp
-  ```
+   # Install Cloudflare WARP (or cloudflare-mesh for headless daemon + CLI only)
+   sudo apt-get update && sudo apt-get install -y cloudflare-warp
+   ```
+   *(Supported upstream releases on `pkg.cloudflareclient.com`: Ubuntu `noble` 24.04, `jammy` 22.04, `resolute` 26.04; Debian `bookworm` 12, `trixie` 13.)*
+
+2. **Install `cloudflare-warp-gui`**:
+   ```bash
+   git clone https://github.com/gskumar-lab/warp-gui.git
+   cd warp-gui
+   ./bin/install
+   ```
+   `./bin/install` automatically installs the required Qt 6 development and QML runtime packages (`g++`, `make`, `qmake6`, `qt6-base-dev`, `qt6-declarative-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-window`, `qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`, `qml6-module-qtquick-templates`, `qml6-module-qtqml-models`, `qml6-module-qtqml-workerscript`, `qml6-module-qt-labs-platform`, `libxkbcommon-dev`) before building and installing the `.deb` package.
+
+   > **Note:** Installing `qmake6` alone is not sufficient — `qt6-base-dev` (provides `core`, `gui`, `dbus`, `widgets`) and `qt6-declarative-dev` (provides `qml`, `quick`, `quickcontrols2`) are both required to avoid `Project ERROR: Unknown module(s) in QT` errors.
+
 <details>
 <summary>Manual dependency install & .deb build</summary>
 
@@ -57,17 +70,18 @@ sudo apt install -y ./build/cloudflare-warp-gui_*.deb
 </details>
 
 ### 2. Arch Linux / Omarchy / Manjaro / EndeavourOS
-```bash
-sudo pacman -S --needed git base-devel
-git clone https://github.com/gskumar-lab/warp-gui.git
-cd warp-gui
-./bin/install
-```
-- **Install Cloudflare WARP client (AUR)**:
-  ```bash
-  yay -S cloudflare-warp-bin
-  # or: paru -S cloudflare-warp-bin
-  ```
+1. **Install the Cloudflare WARP client (AUR)**:
+   ```bash
+   yay -S cloudflare-warp-bin
+   # or: paru -S cloudflare-warp-bin
+   ```
+2. **Install `cloudflare-warp-gui`**:
+   ```bash
+   sudo pacman -S --needed git base-devel
+   git clone https://github.com/gskumar-lab/warp-gui.git
+   cd warp-gui
+   ./bin/install
+   ```
 <details>
 <summary>Manual dependency install & makepkg build</summary>
 
@@ -78,16 +92,31 @@ cd pkgbuild && makepkg -fsi
 </details>
 
 ### 3. Fedora / RHEL / CentOS / Rocky Linux / AlmaLinux
-```bash
-sudo dnf install -y git
-git clone https://github.com/gskumar-lab/warp-gui.git
-cd warp-gui
-./bin/install
-```
-- **Install Cloudflare WARP client** (requires [Cloudflare's Linux repository](https://pkg.cloudflareclient.com/)):
-  ```bash
-  sudo dnf install -y cloudflare-warp
-  ```
+1. **Install the Cloudflare WARP client** (via [pkg.cloudflareclient.com](https://pkg.cloudflareclient.com/)):
+   ```bash
+   sudo dnf install -y curl git
+
+   # Import Cloudflare GPG key
+   sudo rpm -e 'gpg-pubkey(4fa1c3ba-61abda35)' 2>/dev/null || true
+   sudo rpm --import https://pkg.cloudflareclient.com/pubkey.gpg
+
+   # Add Cloudflare repository
+   repo_file="$(mktemp)"
+   curl -fsSL https://pkg.cloudflareclient.com/cloudflare-warp-ascii.repo --output "$repo_file" \
+     && sudo install -m 0644 "$repo_file" /etc/yum.repos.d/cloudflare-warp.repo
+   rm -f "$repo_file"
+
+   # Install Cloudflare WARP (or cloudflare-mesh for headless daemon + CLI only)
+   sudo dnf update && sudo dnf install -y cloudflare-warp
+   ```
+   *(Note: On RHEL 9+, installing `cloudflare-warp` requires the EPEL repository; `cloudflare-mesh` does not require EPEL.)*
+
+2. **Install `cloudflare-warp-gui`**:
+   ```bash
+   git clone https://github.com/gskumar-lab/warp-gui.git
+   cd warp-gui
+   ./bin/install
+   ```
 <details>
 <summary>Manual dependency install & .rpm build</summary>
 
@@ -99,16 +128,19 @@ sudo dnf install -y build/rpmbuild/RPMS/*/*.rpm
 </details>
 
 ### 4. openSUSE / SUSE
-```bash
-sudo zypper install -y git
-git clone https://github.com/gskumar-lab/warp-gui.git
-cd warp-gui
-./bin/install
-```
-- **Install Cloudflare WARP client**:
-  ```bash
-  sudo zypper install cloudflare-warp
-  ```
+1. **Install `git` and the Cloudflare WARP client**:
+   ```bash
+   sudo zypper install -y git curl
+   sudo rpm --import https://pkg.cloudflareclient.com/pubkey.gpg
+   sudo zypper addrepo -f https://pkg.cloudflareclient.com/rpm cloudflare-warp
+   sudo zypper refresh && sudo zypper install cloudflare-warp
+   ```
+2. **Install `cloudflare-warp-gui`**:
+   ```bash
+   git clone https://github.com/gskumar-lab/warp-gui.git
+   cd warp-gui
+   ./bin/install
+   ```
 <details>
 <summary>Manual dependency install & .rpm build</summary>
 
