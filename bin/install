@@ -145,12 +145,18 @@ if command -v warp-cli >/dev/null 2>&1; then
             sleep 1
         done
         if ! warp-cli registration show >/dev/null 2>&1; then
-            echo "==> Registering Cloudflare WARP client (warp-cli registration new)..."
-            printf 'Y\n' | warp-cli registration new || warp-cli --accept-tos registration new || true
+            echo "==> Registering Cloudflare WARP client (enter 'Y' when prompted)..."
+            if [ -t 0 ]; then
+                warp-cli registration new || true
+            elif [ -r /dev/tty ]; then
+                warp-cli registration new </dev/tty || true
+            else
+                warp-cli --accept-tos registration new || true
+            fi
         else
             echo "==> Cloudflare WARP client is already registered."
         fi
     fi
 else
-    echo "==> Note: Install cloudflare-warp and then run: printf 'Y\n' | warp-cli registration new"
+    echo "==> Note: Install cloudflare-warp and then run: warp-cli registration new (enter 'Y' when prompted)"
 fi

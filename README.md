@@ -167,10 +167,10 @@ After installing `cloudflare-warp` (or `cloudflare-mesh`), you **must** register
    ```
    Or non-interactively:
    ```bash
-   printf 'Y\n' | warp-cli registration new
+   warp-cli --accept-tos registration new
    ```
 
-> `./bin/install` will also run this registration automatically if `warp-cli` and `warp-svc` are already present and active on your system.
+> `./bin/install` will also prompt you with `warp-cli registration new` automatically if `warp-cli` is already installed on your system.
 
 ## Launching
 Launch **Cloudflare WARP Manager** from your application menu, or run:
